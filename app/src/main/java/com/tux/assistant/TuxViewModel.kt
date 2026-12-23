@@ -12,7 +12,10 @@ import com.tux.assistant.core.BrainState
 import com.tux.assistant.voice.Listener
 import com.tux.assistant.voice.Speaker
 import com.tux.assistant.voice.VoiceProfile
+import com.tux.assistant.voz.dsp.PerfilVoz
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class Msg(val fromUser: Boolean, val text: String)
 
@@ -48,13 +51,28 @@ class TuxViewModel(app: Application) : AndroidViewModel(app) {
     var recordingPrompt by mutableStateOf("")
         private set
 
+    /** The measured profile of your voice. Null when there are no samples. */
+    var perfilVoz by mutableStateOf<PerfilVoz?>(null)
+        private set
+
+    /** True when Tux speaks with your measured voice instead of the plain system voice. */
+    var usarMiVoz by mutableStateOf(speaker.usarMiVoz)
+        private set
+
     /** Goes up after each recording, so the screen shows the new sample. */
     var voiceRevision by mutableIntStateOf(0)
         private set
 
     init {
+        speaker.perfil = { voiceProfile.perfil() }
+        perfilVoz = voiceProfile.perfil()
         speaker.init()
         viewModelScope.launch { brain.load() }
+    }
+
+    fun cambiarMiVoz(activo: Boolean) {
+        usarMiVoz = activo
+        speaker.usarMiVoz = activo
     }
 
     fun send(text: String) {
@@ -115,7 +133,12 @@ class TuxViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val file = voiceProfile.record(seconds, frase) { level -> recordLevel = level }
-                if (file == null) error = "No pude grabar. Revisa el micrófono." else recordLevel = 0f
+                if (file == null) {
+                    error = "No pude grabar. Revisa el micrófono."
+                } else {
+                    perfilVoz = withContext(Dispatchers.IO) { voiceProfile.recalcularPerfil() }
+                    if (perfilVoz == null) error = "No entendí la muestra. Graba otra vez, más cerca del micrófono."
+                }
             } catch (t: Throwable) {
                 error = "Error al grabar: ${t.message}"
             } finally {

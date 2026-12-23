@@ -28,10 +28,12 @@ class TuxServer(private val app: TuxApp, private val port: Int = 8765) {
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()
 
-    /** Starts the server. Returns false when this copy of Tux has no active licence. */
+    /**
+     * Starts the server. It runs on this phone only: no other machine, no licence and no cost.
+     * Returns false when the port cannot be opened.
+     */
     fun start(): Boolean {
         if (_running.value) return true
-        if (!app.licencia.activa()) return false
         acceptJob = app.appScope.launch {
             try {
                 val socket = ServerSocket(port).apply { reuseAddress = true }

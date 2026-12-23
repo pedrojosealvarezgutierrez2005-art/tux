@@ -70,14 +70,12 @@ class Licencia(context: Context) {
         val fin = inicio + DIAS_PRUEBA * 86_400L
         val restantes = ((fin - ahora()) / 86_400L).toInt()
         return if (fin <= ahora()) {
-            Info(Estado.VENCIDA, "prueba", "La prueba gratis terminó. Activa una licencia.", 0)
+            // Nothing stops working without a licence: the app and its server are free on this phone.
+            Info(Estado.PRUEBA, "prueba", "Sin licencia. Tux funciona igual: la licencia es opcional.", 0)
         } else {
-            Info(Estado.PRUEBA, "prueba", "Prueba gratis: $restantes días.", restantes)
+            Info(Estado.PRUEBA, "prueba", "Prueba de $DIAS_PRUEBA días. Sin licencia, Tux funciona igual.", restantes)
         }
     }
-
-    /** Server and other extras need an active licence. */
-    fun activa(): Boolean = info().estado != Estado.VENCIDA
 
     /** Saves a licence text. Returns null when it is correct, or the reason when it is not. */
     fun instalar(texto: String): String? {

@@ -4,6 +4,9 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import com.tux.assistant.voz.dsp.Analisis
+import com.tux.assistant.voz.dsp.PerfilVoz
+import com.tux.assistant.voz.dsp.Wav
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -12,13 +15,11 @@ import java.io.RandomAccessFile
 import kotlin.coroutines.coroutineContext
 
 /**
- * The user's own voice. Tux records clean samples here. A cloned voice engine
- * (Piper or ZipVoice through sherpa-onnx) reads the folder and turns the samples
- * into one model file, `tux_voz.onnx`, next to them.
+ * The voice of the user. Tux records clean samples here and measures them: tone (fundamental
+ * frequency), spectral tilt and brightness. [com.tux.assistant.voz.MotorVoz] uses that profile to
+ * turn the system voice into a voice near yours.
  *
- * Each sample is a 24 kHz mono WAV plus a text file with the exact phrase that
- * was read. Zero-shot engines (ZipVoice, PocketTTS) need the audio and its text
- * together.
+ * Each sample is a 24 kHz mono WAV plus a text file with the exact phrase that was read.
  */
 class VoiceProfile(context: Context) {
 
@@ -27,7 +28,47 @@ class VoiceProfile(context: Context) {
     fun samples(): List<File> =
         dir.listFiles { file -> file.extension == "wav" }?.sortedBy { it.name } ?: emptyList()
 
-    fun model(): File? = File(dir, "tux_voz.onnx").takeIf { it.exists() }
+    private val perfilFile = File(dir, "perfil_voz.txt")
+
+    /** The measured profile of your voice, or null when there are no samples. */
+    fun perfil(): PerfilVoz? {
+        val texto = runCatching { perfilFile.readText() }.getOrNull() ?: return null
+        val partes = texto.split(',')
+        if (partes.size != 3) return null
+        val perfil = PerfilVoz(
+            tono = partes[0].toFloatOrNull() ?: 0f,
+            inclinacion = partes[1].toFloatOrNull() ?: 0f,
+            brillo = partes[2].toFloatOrNull() ?: 0f,
+        )
+        return perfil.takeIf { it.valido }
+    }
+
+    /** Measures every sample again and saves the median profile. Call it off the main thread. */
+    fun recalcularPerfil(): PerfilVoz? {
+        val medidos = samples().mapNotNull { archivo ->
+            val audio = Wav.leer(archivo) ?: return@mapNotNull null
+            val muestras = if (audio.frecuencia != Analisis.SR) {
+                Wav.remuestrear(audio.muestras, audio.frecuencia, Analisis.SR)
+            } else {
+                audio.muestras
+            }
+            Analisis.analizar(muestras).takeIf { it.valido }
+        }
+        if (medidos.isEmpty()) return null
+        val perfil = PerfilVoz(
+            tono = mediana(medidos.map { it.tono }),
+            inclinacion = mediana(medidos.map { it.inclinacion }),
+            brillo = mediana(medidos.map { it.brillo }),
+        )
+        runCatching { perfilFile.writeText("${perfil.tono},${perfil.inclinacion},${perfil.brillo}") }
+        return perfil
+    }
+
+    private fun mediana(valores: List<Float>): Float {
+        val orden = valores.sorted()
+        val medio = orden.size / 2
+        return if (orden.size % 2 == 0) (orden[medio - 1] + orden[medio]) / 2f else orden[medio]
+    }
 
     fun prompts(): List<String> = listOf(
         "Hola Tux, soy yo. Esta es mi voz normal, hablando despacio y claro.",

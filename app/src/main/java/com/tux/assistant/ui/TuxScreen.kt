@@ -293,14 +293,18 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
         }
 
         Section("Servidor en este teléfono") {
-            Text("Otro dispositivo abre http://$ip:8765 en tu misma red o en tu punto de acceso.", color = TuxMuted, fontSize = 13.sp)
+            Text(
+                "El servidor corre dentro de este teléfono. No hay servidor externo y no se paga nada. " +
+                    "Otro dispositivo abre http://$ip:8765 en tu misma red o en tu punto de acceso.",
+                color = TuxMuted,
+                fontSize = 13.sp,
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(
                     checked = serverRunning,
                     onCheckedChange = { on ->
                         val intent = Intent(context, ServerService::class.java)
                         if (!on) context.stopService(intent)
-                        else if (!vm.licencia.activa()) vm.showError("El servidor necesita una licencia activa.")
                         else ContextCompat.startForegroundService(context, intent)
                     },
                 )
@@ -336,8 +340,8 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
 
         Section("Tu voz") {
             Text(
-                "Graba 4 muestras de 20 segundos. Lee la frase que marca la app en voz alta y clara. " +
-                    "Se guardan solo en el teléfono.",
+                "Graba las 5 frases en voz alta y clara, cerca del micrófono. Tux mide tu tono y tu " +
+                    "timbre y habla con una voz parecida a la tuya. Todo se queda en el teléfono.",
                 color = TuxMuted,
                 fontSize = 13.sp,
             )
@@ -359,9 +363,24 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
                 Text(if (vm.recording) "  Grabando… ${(vm.recordLevel * 100).toInt()}%" else "  Grabar muestra")
             }
             Text("${samples.size} muestras grabadas.", color = TuxMuted, fontSize = 12.sp)
-            Text(
-                "El clon de voz todavía no está dentro de la app: ningún motor libre que corra en este " +
-                    "teléfono clona bien el español. Las muestras quedan listas, con su texto, para el motor.",
+
+            vm.perfilVoz?.let { perfil ->
+                Text(
+                    "Tu voz medida: tono ${perfil.tono.toInt()} Hz, inclinación " +
+                        "${String.format("%.1f", perfil.inclinacion)} dB por octava.",
+                    color = TuxMint,
+                    fontSize = 12.sp,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = vm.usarMiVoz, onCheckedChange = { vm.cambiarMiVoz(it) })
+                    Text(
+                        if (vm.usarMiVoz) "  Hablar con mi voz" else "  Voz del sistema",
+                        color = TuxText,
+                        fontSize = 14.sp,
+                    )
+                }
+            } ?: Text(
+                "Graba al menos una frase para que Tux pueda hablar con tu voz.",
                 color = TuxMuted,
                 fontSize = 12.sp,
             )
@@ -389,7 +408,7 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
                 }
             }) { Text("Activar licencia") }
             Text(
-                "Sin licencia activa, el servidor y la vinculación quedan apagados.",
+                "La licencia es opcional. Sin ella, Tux y su servidor funcionan igual: no hay que pagar nada.",
                 color = TuxMuted,
                 fontSize = 12.sp,
             )
