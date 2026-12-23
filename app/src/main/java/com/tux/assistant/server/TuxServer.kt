@@ -28,6 +28,41 @@ class TuxServer(private val app: TuxApp, private val port: Int = 8765) {
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()
 
+    private val acceso = AccesoInternet(port)
+    private var internetJob: Job? = null
+
+    /** Public address while the router forwards the port, for example http://81.44.2.9:8765 */
+    private val _publica = MutableStateFlow<String?>(null)
+    val publica: StateFlow<String?> = _publica.asStateFlow()
+
+    private val _abriendoInternet = MutableStateFlow(false)
+    val abriendoInternet: StateFlow<Boolean> = _abriendoInternet.asStateFlow()
+
+    private val _errorInternet = MutableStateFlow<String?>(null)
+    val errorInternet: StateFlow<String?> = _errorInternet.asStateFlow()
+
+    /** Asks the router to forward the port, so another network can reach this phone. */
+    fun abrirInternet() {
+        if (_publica.value != null || _abriendoInternet.value) return
+        internetJob = app.appScope.launch {
+            _abriendoInternet.value = true
+            _errorInternet.value = null
+            val result = acceso.abrir()
+            _publica.value = result.getOrNull()
+            _errorInternet.value = result.exceptionOrNull()?.message
+            _abriendoInternet.value = false
+        }
+    }
+
+    fun cerrarInternet() {
+        internetJob?.cancel()
+        internetJob = null
+        app.appScope.launch { acceso.cerrar() }
+        _publica.value = null
+        _errorInternet.value = null
+        _abriendoInternet.value = false
+    }
+
     /**
      * Starts the server. It runs on this phone only: no other machine, no licence and no cost.
      * Returns false when the port cannot be opened.
@@ -57,6 +92,7 @@ class TuxServer(private val app: TuxApp, private val port: Int = 8765) {
     }
 
     fun stop() {
+        cerrarInternet()
         runCatching { serverSocket?.close() }
         serverSocket = null
         acceptJob?.cancel()

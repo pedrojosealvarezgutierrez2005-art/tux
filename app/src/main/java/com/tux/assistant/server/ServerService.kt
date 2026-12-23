@@ -32,9 +32,10 @@ class ServerService : Service() {
             return START_NOT_STICKY
         }
         val ip = TuxServer.localIp() ?: "tu red local"
+        val publica = app.server.publica.value
         val notification: Notification = Notification.Builder(this, CHANNEL)
             .setContentTitle("Tux está en línea")
-            .setContentText("Abre http://$ip:8765 desde otro dispositivo")
+            .setContentText(publica ?: "Abre http://$ip:8765 desde otro dispositivo")
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setOngoing(true)
             .build()

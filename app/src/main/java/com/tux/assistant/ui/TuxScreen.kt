@@ -253,6 +253,9 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
     val grabadas = remember(refresh, vm.voiceRevision) { vm.voiceProfile.recordedPrompts() }
     val brainState by vm.brain.state.collectAsState()
     val ip = remember { TuxServer.localIp() ?: "sin red" }
+    val publica by vm.server.publica.collectAsState()
+    val abriendoInternet by vm.server.abriendoInternet.collectAsState()
+    val errorInternet by vm.server.errorInternet.collectAsState()
 
     LaunchedEffect(codigo) {
         while (codigo != null) {
@@ -309,6 +312,31 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
                     },
                 )
                 Text(if (serverRunning) "  En línea" else "  Apagado", color = TuxText, fontSize = 14.sp)
+            }
+
+            publica?.let { url ->
+                Text("Dirección pública: $url", color = TuxMint, fontSize = 14.sp)
+                Text(
+                    "Cualquier red puede abrirla, pero solo un dispositivo con token vinculado puede usar Tux. " +
+                        "El router abre el puerto 8765 hacia este teléfono.",
+                    color = TuxMuted,
+                    fontSize = 12.sp,
+                )
+                TextButton(onClick = { vm.server.cerrarInternet() }) { Text("Cerrar el acceso a internet") }
+            } ?: run {
+                Button(
+                    onClick = { vm.server.abrirInternet() },
+                    enabled = serverRunning && !abriendoInternet,
+                ) { Text(if (abriendoInternet) "Abriendo…" else "Abrir al internet") }
+                Text(
+                    "Tux pide al router abrir el puerto 8765. Hace falta Wi-Fi con UPnP; en datos móviles no funciona. " +
+                        "El enlace usa HTTP: compártelo solo con quien confíes.",
+                    color = TuxMuted,
+                    fontSize = 12.sp,
+                )
+                errorInternet?.let { error ->
+                    Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
+                }
             }
         }
 
