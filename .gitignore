@@ -12,3 +12,8 @@ release.jks
 *.apk
 *.aab
 .DS_Store
+
+# The local model is not in the repository: it is placed in model/ before the build.
+model/
+*.gguf
+/model

@@ -1,16 +1,19 @@
 package com.tux.assistant.core
 
 import android.content.Context
+import com.tux.assistant.BuildConfig
 import com.suhel.llamabro.ContextSize
 import com.suhel.llamabro.DeviceKind
 import com.suhel.llamabro.DevicePolicy
 import com.suhel.llamabro.LlamaBro
 import com.suhel.llamabro.LoadProgress
 import com.suhel.llamabro.Model
+import com.suhel.llamabro.ModelSource
 import com.suhel.llamabro.chat.Message
 import com.suhel.llamabro.conversation.Conversation
 import com.suhel.llamabro.conversation
 import com.suhel.llamabro.hub.LlamaBroHub
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
 
 sealed interface BrainState {
     data object Idle : BrainState
@@ -35,6 +40,9 @@ class Brain(private val ctx: Context) {
     companion object {
         /** Qwen3 1.7B in Q4: the best tool caller that fits a 4 GB phone. */
         const val DEFAULT_MODEL = "unsloth/Qwen3-1.7B-GGUF:Q4_K_M"
+
+        /** The file that the build puts inside the APK, when it is there. */
+        private const val MODELO_ASSET = "Qwen3-1.7B-Q4_K_M.gguf"
     }
 
     private val llama: LlamaBro by lazy { LlamaBro.create(ctx) }
@@ -53,8 +61,9 @@ class Brain(private val ctx: Context) {
         if (chat != null) return@withLock
         _state.value = BrainState.Loading("Buscando el modelo…")
         try {
+            val local = modeloEmpaquetado()
             val loaded = llama.loadModel(
-                source = hub.model(modelRef),
+                source = if (local != null) ModelSource.file(local) else hub.model(modelRef),
                 onProgress = { progress ->
                     _state.value = BrainState.Loading(
                         when (progress) {
@@ -74,6 +83,45 @@ class Brain(private val ctx: Context) {
             _state.value = BrainState.Ready
         } catch (t: Throwable) {
             _state.value = BrainState.Failed(t.message ?: t::class.java.simpleName)
+        }
+    }
+
+    /**
+     * Copies the model that comes inside the APK to app storage once, because
+     * llama.cpp reads it as a normal file. Returns null when the APK has no model.
+     */
+    private suspend fun modeloEmpaquetado(): String? {
+        if (!BuildConfig.MODELO_EMPAQUETADO) return null
+        return withContext(Dispatchers.IO) {
+            val dir = File(ctx.filesDir, "modelo").apply { mkdirs() }
+            val destino = File(dir, MODELO_ASSET)
+            if (destino.length() > 1_000_000L) return@withContext destino.absolutePath
+
+            _state.value = BrainState.Loading("Preparando el modelo…")
+            val temporal = File(dir, "$MODELO_ASSET.part")
+            temporal.delete()
+            val total = runCatching { ctx.assets.openFd(MODELO_ASSET).use { it.length } }.getOrDefault(0L)
+            ctx.assets.open(MODELO_ASSET).use { entrada ->
+                temporal.outputStream().use { salida ->
+                    val buffer = ByteArray(1 shl 20)
+                    var copiado = 0L
+                    var leido: Int
+                    while (entrada.read(buffer).also { leido = it } > 0) {
+                        salida.write(buffer, 0, leido)
+                        copiado += leido
+                        if (total > 0L) {
+                            val porcentaje = (copiado * 100 / total).toInt()
+                            _state.value = BrainState.Loading("Preparando el modelo… $porcentaje%")
+                        }
+                    }
+                    salida.flush()
+                }
+            }
+            if (!temporal.renameTo(destino)) {
+                temporal.copyTo(destino, overwrite = true)
+                temporal.delete()
+            }
+            destino.absolutePath
         }
     }
 

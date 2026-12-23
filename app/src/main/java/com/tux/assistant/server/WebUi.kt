@@ -72,7 +72,7 @@ function enableChat() {
   statusEl.textContent = 'vinculado';
 }
 
-if (token) enableChat();
+if (token) enableChat(); else document.getElementById('pair').classList.add('show');
 
 document.getElementById('pairBtn').onclick = function () {
   var code = document.getElementById('code').value.trim();
@@ -132,7 +132,7 @@ textEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') send();
 
 fetch('/api/info').then(function (r) { return r.json(); }).then(function (data) {
   statusEl.textContent = data.model || 'listo';
-  if (!token && data.needs_pairing) document.getElementById('pair').classList.add('show');
+  if (!token) document.getElementById('pair').classList.add('show');
 }).catch(function () {});
 </script>
 </body>

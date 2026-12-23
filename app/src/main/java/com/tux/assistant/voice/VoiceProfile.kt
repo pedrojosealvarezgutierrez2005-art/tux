@@ -23,7 +23,8 @@ import kotlin.coroutines.coroutineContext
  */
 class VoiceProfile(context: Context) {
 
-    private val dir = File(context.filesDir, "voz").apply { mkdirs() }
+    private val app = context.applicationContext
+    private val dir = File(app.filesDir, "voz").apply { mkdirs() }
 
     fun samples(): List<File> =
         dir.listFiles { file -> file.extension == "wav" }?.sortedBy { it.name } ?: emptyList()
@@ -41,6 +42,23 @@ class VoiceProfile(context: Context) {
             brillo = partes[2].toFloatOrNull() ?: 0f,
         )
         return perfil.takeIf { it.valido }
+    }
+
+    /**
+     * Copies the voice sample that comes inside the app when there is none, and measures it.
+     * The user can record more samples later and they replace this base.
+     */
+    fun sembrarBase(): PerfilVoz? {
+        if (samples().isNotEmpty()) return perfil()
+        val copiada = runCatching {
+            val archivo = File(dir, "voz_base.wav")
+            app.assets.open("voz/tux.wav").use { entrada ->
+                archivo.outputStream().use { salida -> entrada.copyTo(salida) }
+            }
+            File(dir, "voz_base.txt").writeText("Muestra de voz incluida con la app.")
+            archivo
+        }.getOrNull() ?: return perfil()
+        return recalcularPerfil() ?: perfil()
     }
 
     /** Measures every sample again and saves the median profile. Call it off the main thread. */

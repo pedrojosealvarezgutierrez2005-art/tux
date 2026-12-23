@@ -14,8 +14,8 @@ android {
         applicationId = "com.tux.assistant"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
         ndk {
             // The llama.cpp runtime of the model SDK ships arm64 only.
             abiFilters += listOf("arm64-v8a")
@@ -25,6 +25,25 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    // The model can travel inside the APK. Put the GGUF in `model/` before the
+    // build and the app uses it without downloading anything. Without the file,
+    // the app downloads the model on first run as before.
+    val modeloLocal = rootProject.file("model/Qwen3-1.7B-Q4_K_M.gguf")
+    defaultConfig {
+        buildConfigField("boolean", "MODELO_EMPAQUETADO", modeloLocal.exists().toString())
+    }
+
+    androidResources {
+        // The GGUF is random data: compressing it wastes time and can break big files.
+        noCompress += "gguf"
+    }
+
+    sourceSets {
+        getByName("main") {
+            assets.srcDir(rootProject.file("model"))
+        }
     }
 
     compileOptions {

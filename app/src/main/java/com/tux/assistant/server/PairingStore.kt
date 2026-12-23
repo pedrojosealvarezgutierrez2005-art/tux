@@ -5,7 +5,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
-import kotlin.random.Random
 
 /**
  * A six digit code, valid for two minutes, links one device to this phone. The
@@ -23,7 +22,7 @@ class PairingStore(context: Context) {
     private var pendingUntil: Long = 0
 
     fun newCode(validSeconds: Int = 120): String {
-        val code = (100000 + Random.nextInt(900000)).toString()
+        val code = (100000 + random.nextInt(900000)).toString()
         pendingCode = code
         pendingUntil = System.currentTimeMillis() + validSeconds * 1000L
         return code

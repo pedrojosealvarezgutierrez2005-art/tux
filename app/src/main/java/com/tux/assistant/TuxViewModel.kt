@@ -67,6 +67,15 @@ class TuxViewModel(app: Application) : AndroidViewModel(app) {
         speaker.perfil = { voiceProfile.perfil() }
         perfilVoz = voiceProfile.perfil()
         speaker.init()
+        viewModelScope.launch {
+            if (perfilVoz == null) {
+                val base = withContext(Dispatchers.IO) { voiceProfile.sembrarBase() }
+                if (base != null) {
+                    perfilVoz = base
+                    voiceRevision++
+                }
+            }
+        }
         viewModelScope.launch { brain.load() }
     }
 
