@@ -256,6 +256,7 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
     val publica by vm.server.publica.collectAsState()
     val abriendoInternet by vm.server.abriendoInternet.collectAsState()
     val errorInternet by vm.server.errorInternet.collectAsState()
+    val autoInternet by vm.server.auto.collectAsState()
 
     LaunchedEffect(codigo) {
         while (codigo != null) {
@@ -314,28 +315,47 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
                 Text(if (serverRunning) "  En línea" else "  Apagado", color = TuxText, fontSize = 14.sp)
             }
 
-            publica?.let { url ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = autoInternet,
+                    onCheckedChange = { vm.server.setAuto(it) },
+                    enabled = serverRunning,
+                )
+                Text("  Abrir al internet cuando haya", color = TuxText, fontSize = 14.sp)
+            }
+            Text(
+                "Con Wi-Fi e internet, Tux pide al router abrir el puerto 8765. Sin internet, o en datos " +
+                    "móviles, sigue solo en tu red local.",
+                color = TuxMuted,
+                fontSize = 12.sp,
+            )
+
+            val url = publica
+            if (url != null) {
                 Text("Dirección pública: $url", color = TuxMint, fontSize = 14.sp)
                 Text(
                     "Cualquier red puede abrirla, pero solo un dispositivo con token vinculado puede usar Tux. " +
-                        "El router abre el puerto 8765 hacia este teléfono.",
-                    color = TuxMuted,
-                    fontSize = 12.sp,
-                )
-                TextButton(onClick = { vm.server.cerrarInternet() }) { Text("Cerrar el acceso a internet") }
-            } ?: run {
-                Button(
-                    onClick = { vm.server.abrirInternet() },
-                    enabled = serverRunning && !abriendoInternet,
-                ) { Text(if (abriendoInternet) "Abriendo…" else "Abrir al internet") }
-                Text(
-                    "Tux pide al router abrir el puerto 8765. Hace falta Wi-Fi con UPnP; en datos móviles no funciona. " +
                         "El enlace usa HTTP: compártelo solo con quien confíes.",
                     color = TuxMuted,
                     fontSize = 12.sp,
                 )
+                if (!autoInternet) {
+                    TextButton(onClick = { vm.server.cerrarInternet() }) { Text("Cerrar el acceso a internet") }
+                }
+            } else {
+                Text(
+                    if (abriendoInternet) "Buscando el router…" else "Solo red local: http://$ip:8765",
+                    color = TuxMuted,
+                    fontSize = 13.sp,
+                )
+                if (!autoInternet) {
+                    Button(
+                        onClick = { vm.server.abrirInternet() },
+                        enabled = serverRunning && !abriendoInternet,
+                    ) { Text(if (abriendoInternet) "Abriendo…" else "Abrir al internet") }
+                }
                 errorInternet?.let { error ->
-                    Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
+                    Text(error, color = TuxMuted, fontSize = 12.sp)
                 }
             }
         }

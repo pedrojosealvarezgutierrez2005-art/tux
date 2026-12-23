@@ -7,6 +7,11 @@ import android.app.Service
 import android.content.Intent
 import android.os.IBinder
 import com.tux.assistant.TuxApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class ServerService : Service() {
 
@@ -25,25 +30,42 @@ class ServerService : Service() {
         }
     }
 
+    private var scope: CoroutineScope? = null
+    private var watch: Job? = null
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val app = application as TuxApp
         if (!app.server.start()) {
             stopSelf()
             return START_NOT_STICKY
         }
+        startForeground(ID, aviso(app.server.publica.value))
+        if (watch == null) {
+            val newScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            scope = newScope
+            watch = newScope.launch {
+                app.server.publica.collect { url ->
+                    getSystemService(NotificationManager::class.java)?.notify(ID, aviso(url))
+                }
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun aviso(publica: String?): Notification {
         val ip = TuxServer.localIp() ?: "tu red local"
-        val publica = app.server.publica.value
-        val notification: Notification = Notification.Builder(this, CHANNEL)
-            .setContentTitle("Tux está en línea")
+        return Notification.Builder(this, CHANNEL)
+            .setContentTitle(if (publica != null) "Tux en internet" else "Tux en tu red local")
             .setContentText(publica ?: "Abre http://$ip:8765 desde otro dispositivo")
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setOngoing(true)
             .build()
-        startForeground(ID, notification)
-        return START_STICKY
     }
 
     override fun onDestroy() {
+        watch?.cancel()
+        watch = null
+        scope = null
         (application as TuxApp).server.stop()
         super.onDestroy()
     }

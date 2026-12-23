@@ -1,5 +1,9 @@
 package com.tux.assistant.server
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import com.tux.assistant.TuxApp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,17 +45,89 @@ class TuxServer(private val app: TuxApp, private val port: Int = 8765) {
     private val _errorInternet = MutableStateFlow<String?>(null)
     val errorInternet: StateFlow<String?> = _errorInternet.asStateFlow()
 
+    private val prefs = app.getSharedPreferences("tux", Context.MODE_PRIVATE)
+
+    /** When true, the server opens itself to the internet as soon as there is Wi-Fi with internet. */
+    private val _auto = MutableStateFlow(prefs.getBoolean(KEY_AUTO, true))
+    val auto: StateFlow<Boolean> = _auto.asStateFlow()
+
+    private var redCallback: ConnectivityManager.NetworkCallback? = null
+
+    /** Turns the automatic mode on or off. Off closes the public access. */
+    fun setAuto(value: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO, value).apply()
+        _auto.value = value
+        if (value) intentarInternet() else cerrarInternet()
+    }
+
+    /** Opens the internet access when it is possible. Stays local and silent when not. */
+    fun intentarInternet() {
+        if (!_running.value || !_auto.value) return
+        if (_publica.value != null || _abriendoInternet.value) return
+        if (!hayInternetPorWifi()) return
+        conectar(silencioso = true)
+    }
+
     /** Asks the router to forward the port, so another network can reach this phone. */
-    fun abrirInternet() {
+    fun abrirInternet() = conectar(silencioso = false)
+
+    private fun conectar(silencioso: Boolean) {
         if (_publica.value != null || _abriendoInternet.value) return
         internetJob = app.appScope.launch {
             _abriendoInternet.value = true
             _errorInternet.value = null
             val result = acceso.abrir()
             _publica.value = result.getOrNull()
-            _errorInternet.value = result.exceptionOrNull()?.message
+            val fallo = result.exceptionOrNull()?.message
+            _errorInternet.value = when {
+                result.isSuccess -> null
+                silencioso && fallo != null -> "Sin salida a internet: Tux sigue en tu red local."
+                else -> fallo
+            }
             _abriendoInternet.value = false
         }
+    }
+
+    /** Internet only goes through Wi-Fi, because UPnP asks the router of that network. */
+    private fun hayInternetPorWifi(): Boolean = runCatching {
+        val manager = app.getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = manager.activeNetwork ?: return false
+        val caps = manager.getNetworkCapabilities(network) ?: return false
+        esWifi(caps)
+    }.getOrDefault(false)
+
+    private fun esWifi(caps: NetworkCapabilities): Boolean =
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+
+    /** Watches the network: opens the access when Wi-Fi comes back, closes it when it goes. */
+    private fun vigilarRed() {
+        if (redCallback != null) return
+        val manager = app.getSystemService(ConnectivityManager::class.java) ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                intentarInternet()
+            }
+
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (esWifi(caps)) intentarInternet()
+            }
+
+            override fun onLost(network: Network) {
+                if (!hayInternetPorWifi()) cerrarInternet()
+            }
+        }
+        runCatching { manager.registerDefaultNetworkCallback(callback) }
+        redCallback = callback
+    }
+
+    private fun dejarDeVigilar() {
+        redCallback?.let { callback ->
+            runCatching {
+                app.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback)
+            }
+        }
+        redCallback = null
     }
 
     fun cerrarInternet() {
@@ -74,6 +150,8 @@ class TuxServer(private val app: TuxApp, private val port: Int = 8765) {
                 val socket = ServerSocket(port).apply { reuseAddress = true }
                 serverSocket = socket
                 _running.value = true
+                vigilarRed()
+                intentarInternet()
                 while (isActive) {
                     val client = try {
                         socket.accept()
@@ -92,6 +170,7 @@ class TuxServer(private val app: TuxApp, private val port: Int = 8765) {
     }
 
     fun stop() {
+        dejarDeVigilar()
         cerrarInternet()
         runCatching { serverSocket?.close() }
         serverSocket = null
@@ -228,6 +307,8 @@ class TuxServer(private val app: TuxApp, private val port: Int = 8765) {
     }
 
     companion object {
+        private const val KEY_AUTO = "server_auto"
+
         fun localIp(): String? {
             return runCatching {
                 NetworkInterface.getNetworkInterfaces()
