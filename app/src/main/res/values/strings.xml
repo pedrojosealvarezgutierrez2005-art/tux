@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tux</string>
+    <string name="browser_name">Navegador de Tux</string>
+    <string name="acc_label">Tux: control del teléfono</string>
+    <string name="acc_desc">Tux lee la pantalla y toca por ti cuando se lo pides. Permite que Tux abra apps, pulse botones y escriba texto en tu nombre.</string>
+</resources>

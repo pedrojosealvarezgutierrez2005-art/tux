@@ -1,0 +1,148 @@
+package com.tux.assistant
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.tux.assistant.core.BrainState
+import com.tux.assistant.voice.Listener
+import com.tux.assistant.voice.Speaker
+import com.tux.assistant.voice.VoiceProfile
+import kotlinx.coroutines.launch
+
+data class Msg(val fromUser: Boolean, val text: String)
+
+class TuxViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val tux = app as TuxApp
+
+    val brain = tux.brain
+    val pairing = tux.pairing
+    val server = tux.server
+    val licencia = tux.licencia
+    val speaker = Speaker(app)
+    val listener = Listener(app)
+    val voiceProfile = VoiceProfile(app)
+
+    var messages by mutableStateOf(listOf<Msg>())
+        private set
+
+    var streaming by mutableStateOf("")
+        private set
+
+    var busy by mutableStateOf(false)
+        private set
+
+    var error by mutableStateOf<String?>(null)
+
+    var recording by mutableStateOf(false)
+        private set
+
+    var recordLevel by mutableFloatStateOf(0f)
+        private set
+
+    var recordingPrompt by mutableStateOf("")
+        private set
+
+    /** Goes up after each recording, so the screen shows the new sample. */
+    var voiceRevision by mutableIntStateOf(0)
+        private set
+
+    init {
+        speaker.init()
+        viewModelScope.launch { brain.load() }
+    }
+
+    fun send(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty() || busy) return
+        messages = messages + Msg(fromUser = true, text = clean)
+        streaming = ""
+        busy = true
+        viewModelScope.launch {
+            try {
+                val reply = brain.ask(clean) { partial -> streaming = partial }
+                if (reply.isNotBlank()) {
+                    messages = messages + Msg(fromUser = false, text = reply)
+                    speaker.speak(reply)
+                } else {
+                    error = "No obtuve respuesta del modelo."
+                }
+            } catch (t: Throwable) {
+                error = t.message ?: "Error del modelo."
+            } finally {
+                streaming = ""
+                busy = false
+            }
+        }
+    }
+
+    fun listen() {
+        error = null
+        listener.start(
+            onResult = { text -> send(text) },
+            onError = { message -> error = message },
+        )
+    }
+
+    fun stopListening() = listener.stop()
+
+    fun newChat() {
+        viewModelScope.launch {
+            brain.newChat()
+            messages = emptyList()
+            streaming = ""
+            speaker.stop()
+        }
+    }
+
+    fun loadModel() {
+        viewModelScope.launch { brain.load() }
+    }
+
+    fun speak(text: String) = speaker.speak(text)
+
+    fun recordSample(seconds: Int = 20) {
+        if (recording) return
+        val frase = voiceProfile.nextPrompt()
+        recordingPrompt = frase
+        recording = true
+        error = null
+        viewModelScope.launch {
+            try {
+                val file = voiceProfile.record(seconds, frase) { level -> recordLevel = level }
+                if (file == null) error = "No pude grabar. Revisa el micrófono." else recordLevel = 0f
+            } catch (t: Throwable) {
+                error = "Error al grabar: ${t.message}"
+            } finally {
+                recording = false
+                recordingPrompt = ""
+                recordLevel = 0f
+                voiceRevision++
+            }
+        }
+    }
+
+    /** Saves a licence. Returns the reason when it is not valid. */
+    fun activarLicencia(texto: String): String? {
+        val fallo = licencia.instalar(texto)
+        if (fallo == null) error = null else error = fallo
+        return fallo
+    }
+
+    val modelState: BrainState get() = brain.state.value
+
+    fun showError(message: String) {
+        error = message
+    }
+
+    override fun onCleared() {
+        listener.stop()
+        speaker.shutdown()
+        super.onCleared()
+    }
+}

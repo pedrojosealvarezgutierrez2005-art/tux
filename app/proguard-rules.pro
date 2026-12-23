@@ -1,0 +1,2 @@
+-keep class com.suhel.llamabro.** { *; }
+-dontwarn com.suhel.llamabro.**
