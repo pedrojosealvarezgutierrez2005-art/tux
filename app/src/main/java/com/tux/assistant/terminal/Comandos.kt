@@ -34,8 +34,17 @@ sealed interface Salida {
  */
 class TerminalEnv(private val ctx: Context) {
 
-    var dir: File = File(ctx.filesDir, "home").apply { mkdirs() }
+    /** The folder in use. It is saved, so the next time the terminal opens in it. */
+    var dir: File = carpetaGuardada(ctx) ?: casa()
         private set
+
+    private fun casa(): File = File(ctx.filesDir, "home").apply { mkdirs() }
+
+    private fun prefs() = ctx.getSharedPreferences("tux_terminal", Context.MODE_PRIVATE)
+
+    private fun guardarCarpeta(carpeta: File) {
+        prefs().edit().putString("carpeta", carpeta.absolutePath).apply()
+    }
 
     suspend fun ejecutar(linea: String): Salida = withContext(Dispatchers.IO) {
         val trozos = partir(linea)
@@ -125,12 +134,14 @@ class TerminalEnv(private val ctx: Context) {
 
     private fun cd(nombre: String?): String {
         if (nombre == null || nombre == "~") {
-            dir = File(ctx.filesDir, "home").apply { mkdirs() }
+            dir = casa()
+            guardarCarpeta(dir)
             return dir.absolutePath
         }
         val destino = ruta(nombre)
         if (!destino.isDirectory) return "error: $nombre no es una carpeta"
         dir = destino
+        guardarCarpeta(destino)
         return destino.absolutePath
     }
 
@@ -355,6 +366,13 @@ class TerminalEnv(private val ctx: Context) {
 
     companion object {
         private const val LIMPIAR = "\u0000limpiar"
+
+        /** The folder saved by the last cd, or null if it is gone. */
+        private fun carpetaGuardada(ctx: Context): File? {
+            val ruta = ctx.getSharedPreferences("tux_terminal", Context.MODE_PRIVATE)
+                .getString("carpeta", null) ?: return null
+            return File(ruta).takeIf { it.isDirectory }
+        }
 
         val AYUDA = """
             Comandos de Tux (vienen dentro de la app, no hace falta Termux):

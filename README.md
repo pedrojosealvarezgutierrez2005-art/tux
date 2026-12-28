@@ -5,7 +5,7 @@ controla el teléfono por accesibilidad, tiene su propio navegador, terminal y p
 habla y escucha, muestra una cara animada y se puede usar como servidor desde otro dispositivo,
 con vinculación por código.
 
-APK: `dist/tux-0.8.0-release.apk` (firmado, arm64, Android 10 o superior, unos 65 MB).
+APK: `dist/tux-0.8.1-release.apk` (firmado, arm64, Android 10 o superior, unos 68 MB).
 El APK trae **el motor, no la IA**: el modelo se elige dentro de la app (ver abajo).
 
 ## Cómo ponerle la IA
@@ -32,7 +32,7 @@ No hay descargas ocultas: si no eliges archivo, Tux no baja nada de internet.
 | Voz | Reconocimiento de voz en español (prefiere el modo sin conexión). Tux trae una muestra de tu voz dentro de la app y mide tu tono y tu timbre; también puedes grabar más muestras. Habla con una voz parecida a la tuya (motor propio en la app). La cara mueve la boca mientras habla. |
 | Cara animada | Pingüino dibujado con Canvas: respira, parpadea, brilla al escuchar y al pensar. |
 | Lanzador | Pantalla de inicio propia con estética Tux-Linux (cian, magenta, fondo oscuro): reloj grande, fecha, batería, RAM y carga de CPU, cara de Tux con su estado, buscador, chips de categoría que pasan a la línea siguiente (Social / Trabajo / Juegos / Multimedia / Sistema / Otras) y dock con Tux, Terminal, Navegador y Sistema. Pulsación larga en una app abre su información. |
-| Terminal | Pantalla propia con historial. Trae sus propios comandos dentro de la app (no hace falta instalar Termux, Termux:API ni proot): `ls`, `cd`, `pwd`, `cat`, `mkdir`, `rm`, `cp`, `mv`, `touch`, `echo texto > archivo`, `df -h`, `free`, `date`, `uname -a`, `whoami`, `id`, `getprop`, `pm list packages`, `am start`, `open`, `termux-battery-status`, `termux-clipboard-get/set`, `termux-toast`, `termux-vibrate`, `clear` y `help`. Lo que no es propio va a un shell real (root o Shizuku si están). |
+| Terminal | Pantalla propia con historial. Recuerda la carpeta en la que estabas (`cd` se guarda y la próxima vez abre ahí). Trae sus propios comandos dentro de la app (no hace falta instalar Termux, Termux:API ni proot): `ls`, `cd`, `pwd`, `cat`, `mkdir`, `rm`, `cp`, `mv`, `touch`, `echo texto > archivo`, `df -h`, `free`, `date`, `uname -a`, `whoami`, `id`, `getprop`, `pm list packages`, `am start`, `open`, `termux-battery-status`, `termux-clipboard-get/set`, `termux-toast`, `termux-vibrate`, `clear` y `help`. Lo que no es propio va a un shell real (root o Shizuku si están). |
 | Pantalla de bloqueo | Candado propio de Tux encima del candado de Android: hora, fecha, batería, cara y atajos a Tux y Terminal. Se desbloquea deslizando hacia arriba. El PIN de Android sigue igual. Necesita el permiso de dibujar sobre otras apps. Viene apagada. |
 | Servicio en marcha | Servicio en primer plano que mantiene Tux despierto, se vuelve a arrancar cada 15 minutos y después de reiniciar el teléfono (si lo activas). |
 | Servidor | El servidor es este mismo teléfono: HTTP en el puerto 8765, página web propia, servicio en primer plano. Sin servidor externo y sin coste. |
@@ -140,7 +140,7 @@ GitHub Actions compila el APK en cada push: `.github/workflows/build.yml`.
 
 ## Firmar el APK de release
 
-El APK `dist/tux-0.8.0-release.apk` ya está firmado. La clave está en
+El APK `dist/tux-0.8.1-release.apk` ya está firmado. La clave está en
 `keys/tux-release.jks` y sus datos en `keystore.properties`; los dos quedan fuera del
 repositorio.
 
