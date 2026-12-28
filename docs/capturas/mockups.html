@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Tux 0.7.0 secciones</title>
+<title>Tux 0.8.1 secciones</title>
 <style>
   :root {
     --fondo:#1a1a2e; --panel:#23233f; --cian:#00d9ff; --magenta:#ff00ff;
@@ -209,14 +209,14 @@
       <div class="stat"><b>CPU</b><span>0.84 · 8 núcleos</span></div>
       <div class="stat"><b>BAT</b><span>78% ⚡</span></div>
     </div>
-    <div class="updatebar"><p>Actualización v0.7.0 disponible</p><b>Instalar</b></div>
+    <div class="updatebar"><p>Actualización v0.8.1 disponible</p><b>Instalar</b></div>
   </div>
-  <div class="search" style="color:#e8e8ff">term<span style="color:#00d9ff">|</span></div>
-  <div class="chips"><span class="chip">Todas</span><span class="chip">Social</span><span class="chip on">Trabajo</span><span class="chip">Juegos</span><span class="chip">Multimedia</span><span class="chip">Sistema</span></div>
+  <div class="search" style="color:#e8e8ff">tux<span style="color:#00d9ff">|</span></div>
+  <div class="chips"><span class="chip">Todas</span><span class="chip">Social</span><span class="chip">Trabajo</span><span class="chip">Juegos</span><span class="chip">Multimedia</span><span class="chip on">Sistema</span></div>
   <div class="apps">
-    <div class="tile"><div class="ic" style="background:#3ddc84;color:#0b0b16">›_</div><p>Termux</p></div>
-    <div class="tile"><div class="ic" style="background:#3f51b5;color:#fff">⌨</div><p>Termux:API</p></div>
-    <div class="tile"><div class="ic" style="background:#24292e;color:#fff">◧</div><p>Termux:Widget</p></div>
+    <div class="tile"><div class="ic" style="background:#00d9ff;color:#0b0b16">›_</div><p>Terminal de Tux</p></div>
+    <div class="tile"><div class="ic" style="background:#ff00ff;color:#0b0b16">◐</div><p>Candado de Tux</p></div>
+    <div class="tile"><div class="ic" style="background:#161b22;color:#00d9ff">◧</div><p>Tux</p></div>
   </div>
   <div class="divider" style="margin-top:auto"></div>
   <div class="dock">
@@ -254,7 +254,7 @@
       <div class="stat"><b>CPU</b><span>0.84 · 8 núcleos</span></div>
       <div class="stat"><b>BAT</b><span>78% ⚡</span></div>
     </div>
-    <div class="updatebar"><p>Actualización v0.7.0 disponible</p><b>Instalar</b></div>
+    <div class="updatebar"><p>Actualización v0.8.1 disponible</p><b>Instalar</b></div>
   </div>
   <div class="search">Buscar apps</div>
   <div class="chips"><span class="chip on">Todas</span><span class="chip">Social</span><span class="chip">Trabajo</span><span class="chip">Juegos</span></div>
@@ -266,9 +266,9 @@
   </div>
   <div class="scrim"></div>
   <div class="dialog">
-    <h3>Tux v0.7.0</h3>
-    <p>APK firmado con el modelo Qwen3 1.7B dentro.</p>
-    <p>Nuevo: lanzador propio, terminal con historial, estados de Tux y actualizaciones desde GitHub.</p>
+    <h3>Tux v0.8.1</h3>
+    <p>APK firmado sin modelo: 68 MB. Eliges tu GGUF en Ajustes → Modelo local.</p>
+    <p>Nuevo: terminal con comandos propios, candado de Tux, vuelta a la versión anterior y la carpeta recordada.</p>
     <div class="prog"><i></i></div>
     <div class="pct">62%</div>
     <div class="actions"><span class="no">Ver en GitHub</span><span class="ok">Descargando…</span></div>
@@ -279,18 +279,18 @@
 <div class="phone" id="terminal">
   <div class="statusbar"><span>9:44</span><div class="statbar"><span>4G</span><span>◔</span><span>77%</span></div></div>
   <div class="term">
-    <div class="termhead"><span style="color:#00d9ff;font-size:20px">←</span><h2>Terminal de Tux</h2><small>sin root: solo la app</small></div>
+    <div class="termhead"><span style="color:#00d9ff;font-size:20px">←</span><h2>Terminal de Tux</h2><small>todo dentro de la app</small></div>
     <div class="lines"><span class="cmd">$ uname -a</span>
-Linux localhost 4.14.186-perf-gbbc #1 SMP PREEMPT aarch64 Toybox
-<span class="cmd">$ getprop ro.product.model</span>
-M1908C3JGG
+Android 11 (API 30) M1908C3JGG Xiaomi · núcleo 4.14.186 · aarch64
+<span class="cmd">$ cd proyectos</span>
+<span class="cmd">$ pwd</span>
+/data/user/0/com.tux.assistant/files/home/proyectos
+<span class="cmd">$ termux-battery-status</span>
+{ "percentage": 78, "plugged": "PLUGGED_USB" }
 <span class="cmd">$ df -h</span>
-Filesystem      Size  Used Avail Use%
-/data           50.4G  41.2G  9.2G  82%
-<span class="cmd">$ ls</span>
-cache  code_cache  files  no_backup
+/data            50 GB usado de 112 GB (31 GB libre)
 <span class="cmd">$ </span></div>
-    <div class="quick"><span>ls</span><span>uname -a</span><span>df -h</span><span>getprop ro.product.model</span></div>
+    <div class="quick"><span>help</span><span>ls -l</span><span>df -h</span><span>free</span><span>clear</span></div>
     <div class="terminput"><div class="field">comando</div><div class="go">▶</div></div>
   </div>
 </div>
