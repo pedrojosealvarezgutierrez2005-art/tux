@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -28,7 +29,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Public
@@ -37,8 +40,10 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -104,16 +108,32 @@ fun LauncherScreen() {
     var apps by remember { mutableStateOf(emptyList<LauncherApp>()) }
     var loading by remember { mutableStateOf(true) }
     var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("Todas") }
+    var category by remember { mutableStateOf("") }
+    var ajustes by remember { mutableStateOf(LauncherPrefs.ajustes(ctx)) }
+    var propias by remember { mutableStateOf(LauncherPrefs.categorias(ctx)) }
+    var fijados by remember { mutableStateOf(LauncherPrefs.fijados(ctx)) }
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     var stats by remember { mutableStateOf(SystemStats.read(ctx)) }
     var mood by remember { mutableStateOf(TuxMood.estado(ctx)) }
+    var revision by remember { mutableStateOf(0) }
+
+    var showSettings by remember { mutableStateOf(false) }
+    var menuApp by remember { mutableStateOf<LauncherApp?>(null) }
+    var moverApp by remember { mutableStateOf<LauncherApp?>(null) }
+    var nuevaCategoria by remember { mutableStateOf<String?>(null) }
 
     var release by remember { mutableStateOf<Updater.Release?>(null) }
     var showUpdate by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var downloading by remember { mutableStateOf(false) }
     var updateError by remember { mutableStateOf<String?>(null) }
+
+    fun recargar() {
+        propias = LauncherPrefs.categorias(ctx)
+        fijados = LauncherPrefs.fijados(ctx)
+        ajustes = LauncherPrefs.ajustes(ctx)
+        revision++
+    }
 
     LaunchedEffect(Unit) {
         apps = withContext(Dispatchers.IO) { AppCatalog.load(ctx) }
@@ -134,23 +154,29 @@ fun LauncherScreen() {
         if (found != null && Updater.esNueva(found.tag)) release = found
     }
 
-    val categories = remember(apps) {
-        listOf("Todas") + listOf("Social", "Trabajo", "Juegos", "Multimedia", "Sistema", AppCatalog.OTRAS)
+    val automaticas = remember(apps) {
+        listOf("Social", "Trabajo", "Juegos", "Multimedia", "Sistema", AppCatalog.OTRAS)
             .filter { name -> apps.any { it.category == name } }
     }
+    val categorias = remember(automaticas, propias) { automaticas + propias }
 
-    val visible = remember(apps, query, category) {
-        val needle = query.trim().lowercase(Locale.getDefault())
+    val visibles = remember(apps, query, category, revision) {
+        val aguja = query.trim().lowercase(Locale.getDefault())
         apps.filter { app ->
-            (category == "Todas" || app.category == category) &&
-                (needle.isEmpty() || app.label.lowercase(Locale.getDefault()).contains(needle) ||
-                    app.packageName.lowercase(Locale.getDefault()).contains(needle))
+            val suya = LauncherPrefs.categoriaDe(ctx, app)
+            (category.isEmpty() || suya == category) &&
+                (aguja.isEmpty() || app.label.lowercase(Locale.getDefault()).contains(aguja) ||
+                    app.packageName.lowercase(Locale.getDefault()).contains(aguja))
         }
+    }
+
+    val enInicio = remember(apps, fijados) {
+        fijados.mapNotNull { clave -> apps.firstOrNull { LauncherPrefs.clave(it) == clave } }
     }
 
     Column(modifier = Modifier.fillMaxSize().background(Fondo).systemBarsPadding()) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
+            columns = GridCells.Fixed(ajustes.columnas),
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -161,48 +187,91 @@ fun LauncherScreen() {
                     now = now,
                     stats = stats,
                     mood = mood,
+                    ajustes = ajustes,
                     release = release,
+                    onSettings = { showSettings = true },
                     onUpdate = { showUpdate = true },
                 )
             }
 
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Buscar apps", color = Apagado, fontSize = 13.sp) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                    )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        categories.forEach { name ->
-                            val active = name == category
-                            Text(
-                                name,
-                                color = if (active) Fondo else Cian,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                modifier = Modifier
-                                    .background(if (active) Cian else Panel, RoundedCornerShape(10.dp))
-                                    .clickable { category = name }
-                                    .padding(horizontal = 9.dp, vertical = 5.dp),
-                            )
+            if (ajustes.fijados && enInicio.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("En la pantalla de inicio", color = Apagado, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            enInicio.forEach { app ->
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .width(62.dp)
+                                        .combinedClickable(
+                                            onClick = { AppCatalog.open(ctx, app) },
+                                            onLongClick = { menuApp = app },
+                                        ),
+                                ) {
+                                    androidx.compose.foundation.Image(
+                                        bitmap = app.icon,
+                                        contentDescription = app.label,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.size(38.dp),
+                                    )
+                                    if (ajustes.etiquetas) {
+                                        Text(
+                                            app.label,
+                                            color = Texto,
+                                            fontSize = 9.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            items(visible, key = { it.packageName + "/" + it.activityName }) { app ->
-                AppTile(app)
+            if (ajustes.buscar) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Buscar apps", color = Apagado, fontSize = 13.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                        )
+                        if (ajustes.categorias) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                categorias.forEach { name ->
+                                    Chip(name, name == category) { category = if (category == name) "" else name }
+                                }
+                                Chip("+", false) { nuevaCategoria = "" }
+                            }
+                        }
+                    }
+                }
             }
 
-            if (loading || visible.isEmpty()) {
+            items(visibles, key = { LauncherPrefs.clave(it) }) { app ->
+                AppTile(
+                    app = app,
+                    mostrarEtiqueta = ajustes.etiquetas,
+                    onClick = { AppCatalog.open(ctx, app) },
+                    onLongClick = { menuApp = app },
+                )
+            }
+
+            if (loading || visibles.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
                         if (loading) "Leyendo las apps del teléfono…" else "Ninguna app coincide.",
@@ -227,6 +296,104 @@ fun LauncherScreen() {
                 runCatching { ctx.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
         }
+    }
+
+    menuApp?.let { app ->
+        AlertDialog(
+            onDismissRequest = { menuApp = null },
+            containerColor = Fondo,
+            title = { Text(app.label, color = Cian, fontFamily = FontFamily.Monospace) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(onClick = { AppCatalog.open(ctx, app); menuApp = null }) { Text("Abrir", color = Texto) }
+                    TextButton(onClick = { moverApp = app; menuApp = null }) { Text("Mover a una categoría…", color = Texto) }
+                    TextButton(onClick = {
+                        LauncherPrefs.alternarFijado(ctx, app)
+                        recargar()
+                        menuApp = null
+                    }) {
+                        Text(
+                            if (LauncherPrefs.estaFijado(ctx, app)) "Quitar de la pantalla de inicio" else "Poner en la pantalla de inicio",
+                            color = Texto,
+                        )
+                    }
+                    TextButton(onClick = { AppCatalog.info(ctx, app.packageName); menuApp = null }) {
+                        Text("Información de la app", color = Texto)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { menuApp = null }) { Text("Cerrar", color = Apagado) } },
+        )
+    }
+
+    moverApp?.let { app ->
+        val actual = LauncherPrefs.categoriaManual(ctx, app.packageName)
+        AlertDialog(
+            onDismissRequest = { moverApp = null },
+            containerColor = Fondo,
+            title = { Text("Categoría de ${app.label}", color = Cian, fontFamily = FontFamily.Monospace, fontSize = 15.sp) },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    TextButton(onClick = {
+                        LauncherPrefs.mover(ctx, app.packageName, null)
+                        recargar()
+                        moverApp = null
+                    }) { Text("Automática (${app.category})", color = if (actual == null) Cian else Texto) }
+                    categorias.forEach { name ->
+                        TextButton(onClick = {
+                            LauncherPrefs.mover(ctx, app.packageName, name)
+                            recargar()
+                            moverApp = null
+                        }) { Text(name, color = if (actual == name) Cian else Texto) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { moverApp = null }) { Text("Cerrar", color = Apagado) } },
+        )
+    }
+
+    nuevaCategoria?.let { inicial ->
+        var texto by remember(inicial) { mutableStateOf(inicial) }
+        AlertDialog(
+            onDismissRequest = { nuevaCategoria = null },
+            containerColor = Fondo,
+            title = { Text("Nueva categoría", color = Cian, fontFamily = FontFamily.Monospace, fontSize = 16.sp) },
+            text = {
+                OutlinedTextField(
+                    value = texto,
+                    onValueChange = { texto = it },
+                    label = { Text("Nombre", color = Apagado) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (LauncherPrefs.agregarCategoria(ctx, texto)) {
+                        recargar()
+                        nuevaCategoria = null
+                    }
+                }) { Text("Crear", color = Cian) }
+            },
+            dismissButton = { TextButton(onClick = { nuevaCategoria = null }) { Text("Cancelar", color = Apagado) } },
+        )
+    }
+
+    if (showSettings) {
+        LauncherSettingsDialog(
+            ctx = ctx,
+            ajustes = ajustes,
+            propias = propias,
+            onAjustes = {
+                LauncherPrefs.guardarAjustes(ctx, it)
+                ajustes = it
+            },
+            onCambioCategorias = { recargar() },
+            onCerrar = { showSettings = false },
+        )
     }
 
     if (showUpdate) {
@@ -282,23 +449,41 @@ fun LauncherScreen() {
 }
 
 @Composable
+private fun Chip(texto: String, activa: Boolean, onClick: () -> Unit) {
+    Text(
+        texto,
+        color = if (activa) Fondo else Cian,
+        fontFamily = FontFamily.Monospace,
+        fontSize = 11.sp,
+        modifier = Modifier
+            .background(if (activa) Cian else Panel, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+    )
+}
+
+@Composable
 private fun Header(
     now: LocalDateTime,
     stats: Stats,
     mood: TuxMood.Estado,
+    ajustes: LauncherPrefs.Ajustes,
     release: Updater.Release?,
+    onSettings: () -> Unit,
     onUpdate: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    now.format(DateTimeFormatter.ofPattern("HH:mm")),
-                    color = Cian,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 58.sp,
-                )
+                if (ajustes.reloj) {
+                    Text(
+                        now.format(DateTimeFormatter.ofPattern("HH:mm")),
+                        color = Cian,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 58.sp,
+                    )
+                }
                 Text(
                     now.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.forLanguageTag("es-ES")))
                         .replaceFirstChar { it.uppercase() },
@@ -308,23 +493,28 @@ private fun Header(
                 )
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(74.dp)) {
-                Box(modifier = Modifier.size(58.dp)) {
+                Box(modifier = Modifier.size(54.dp)) {
                     TuxFace(modifier = Modifier.fillMaxSize())
                 }
                 Text(mood.texto, color = Magenta, fontSize = 9.sp, textAlign = TextAlign.Center)
             }
+            IconButton(onClick = onSettings) {
+                Icon(Icons.Outlined.Settings, contentDescription = "Ajustes del launcher", tint = Apagado)
+            }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Panel, RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Stat("RAM", "${stats.ramUsedMb}/${stats.ramTotalMb} MB")
-            Stat("CPU", "${"%.2f".format(stats.load)} · ${stats.cores} núcleos")
-            Stat("BAT", "${stats.battery}%${if (stats.charging) " ⚡" else ""}")
+        if (ajustes.stats) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Panel, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Stat("RAM", "${stats.ramUsedMb}/${stats.ramTotalMb} MB")
+                Stat("CPU", "%.2f".format(stats.load) + " · " + stats.cores + " núcleos")
+                Stat("BAT", "${stats.battery}%${if (stats.charging) " ⚡" else ""}")
+            }
         }
 
         if (release != null) {
@@ -353,16 +543,17 @@ private fun Stat(name: String, value: String) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AppTile(app: LauncherApp) {
-    val ctx = LocalContext.current
+private fun AppTile(
+    app: LauncherApp,
+    mostrarEtiqueta: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .background(Panel, RoundedCornerShape(14.dp))
-            .combinedClickable(
-                onClick = { AppCatalog.open(ctx, app) },
-                onLongClick = { AppCatalog.info(ctx, app.packageName) },
-            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
     ) {
         androidx.compose.foundation.Image(
@@ -371,15 +562,17 @@ private fun AppTile(app: LauncherApp) {
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(42.dp),
         )
-        Text(
-            app.label,
-            color = Texto,
-            fontSize = 10.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 5.dp),
-        )
+        if (mostrarEtiqueta) {
+            Text(
+                app.label,
+                color = Texto,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 5.dp),
+            )
+        }
     }
 }
 
@@ -395,6 +588,129 @@ private fun DockItem(label: String, icon: androidx.compose.ui.graphics.vector.Im
     ) {
         Icon(icon, contentDescription = label, tint = Cian, modifier = Modifier.size(22.dp))
         Text(label, color = Apagado, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
+    }
+}
+
+@Composable
+private fun LauncherSettingsDialog(
+    ctx: Context,
+    ajustes: LauncherPrefs.Ajustes,
+    propias: List<String>,
+    onAjustes: (LauncherPrefs.Ajustes) -> Unit,
+    onCambioCategorias: () -> Unit,
+    onCerrar: () -> Unit,
+) {
+    var nueva by remember { mutableStateOf("") }
+    var renombrar by remember { mutableStateOf<String?>(null) }
+    var textoRenombrar by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        containerColor = Fondo,
+        title = { Text("Ajustes del launcher", color = Cian, fontFamily = FontFamily.Monospace, fontSize = 17.sp) },
+        text = {
+            Column(
+                modifier = Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Columnas de apps: ${ajustes.columnas}", color = Texto, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onAjustes(ajustes.copy(columnas = (ajustes.columnas - 1).coerceAtLeast(3))) }) {
+                        Text("−", color = Cian)
+                    }
+                    TextButton(onClick = { onAjustes(ajustes.copy(columnas = (ajustes.columnas + 1).coerceAtMost(6))) }) {
+                        Text("+", color = Cian)
+                    }
+                }
+
+                Opcion("Reloj", ajustes.reloj) { onAjustes(ajustes.copy(reloj = it)) }
+                Opcion("Buscar apps", ajustes.buscar) { onAjustes(ajustes.copy(buscar = it)) }
+                Opcion("Datos del teléfono", ajustes.stats) { onAjustes(ajustes.copy(stats = it)) }
+                Opcion("Botones de categorías", ajustes.categorias) { onAjustes(ajustes.copy(categorias = it)) }
+                Opcion("Nombres bajo los iconos", ajustes.etiquetas) { onAjustes(ajustes.copy(etiquetas = it)) }
+                Opcion("Apps fijadas arriba", ajustes.fijados) { onAjustes(ajustes.copy(fijados = it)) }
+
+                HorizontalDivider(color = Panel)
+                Text("Tus categorías", color = Texto, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    "Mantén pulsada una app y elige «Mover a una categoría» para cambiarla. " +
+                        "Las apps sin cambio siguen su categoría automática.",
+                    color = Apagado,
+                    fontSize = 11.sp,
+                )
+                propias.forEach { name ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, color = Texto, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { renombrar = name; textoRenombrar = name }) {
+                            Text("Renombrar", color = Cian, fontSize = 12.sp)
+                        }
+                        TextButton(onClick = {
+                            LauncherPrefs.borrarCategoria(ctx, name)
+                            onCambioCategorias()
+                        }) { Text("Borrar", color = Color(0xFFFF8A80), fontSize = 12.sp) }
+                    }
+                }
+                if (propias.isEmpty()) Text("Todavía no hay categorías propias.", color = Apagado, fontSize = 11.sp)
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = nueva,
+                        onValueChange = { nueva = it },
+                        label = { Text("Nueva categoría", color = Apagado, fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = {
+                        if (LauncherPrefs.agregarCategoria(ctx, nueva)) {
+                            nueva = ""
+                            onCambioCategorias()
+                        }
+                    }) { Text("Añadir", color = Cian) }
+                }
+
+                Text(
+                    "Para poner una app en la pantalla de inicio, mantén pulsada la app y elige " +
+                        "«Poner en la pantalla de inicio».",
+                    color = Apagado,
+                    fontSize = 11.sp,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onCerrar) { Text("Cerrar", color = Cian) } },
+    )
+
+    renombrar?.let { viejo ->
+        AlertDialog(
+            onDismissRequest = { renombrar = null },
+            containerColor = Fondo,
+            title = { Text("Renombrar categoría", color = Cian, fontSize = 15.sp) },
+            text = {
+                OutlinedTextField(
+                    value = textoRenombrar,
+                    onValueChange = { textoRenombrar = it },
+                    singleLine = true,
+                    label = { Text("Nombre", color = Apagado) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (LauncherPrefs.renombrarCategoria(ctx, viejo, textoRenombrar)) {
+                        renombrar = null
+                        onCambioCategorias()
+                    }
+                }) { Text("Guardar", color = Cian) }
+            },
+            dismissButton = { TextButton(onClick = { renombrar = null }) { Text("Cancelar", color = Apagado) } },
+        )
+    }
+}
+
+@Composable
+private fun Opcion(texto: String, activo: Boolean, onCambio: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(texto, color = Texto, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Switch(checked = activo, onCheckedChange = onCambio)
     }
 }
 

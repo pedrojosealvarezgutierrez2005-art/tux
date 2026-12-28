@@ -13,7 +13,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 
-/** Microphone input. It prefers the offline recognizer, so audio stays on the phone when possible. */
+/**
+ * Microphone input. It prefers the offline recognizer, so audio stays on the phone when possible.
+ * It also has a hands-free mode: it listens again and again and waits for "Hey Tux".
+ */
 class Listener(private val context: Context) {
 
     private var recognizer: SpeechRecognizer? = null
@@ -25,62 +28,148 @@ class Listener(private val context: Context) {
     private val _partial = MutableStateFlow("")
     val partial: StateFlow<String> = _partial.asStateFlow()
 
+    private val _manosLibres = MutableStateFlow(false)
+    val manosLibres: StateFlow<Boolean> = _manosLibres.asStateFlow()
+
+    private var continuo = false
+    private var despierto = false
+    private var alComando: ((String) -> Unit)? = null
+    private var alFallo: ((String) -> Unit)? = null
+
+    /** True when the phone has a speech recognition engine installed. */
+    fun disponible(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
+
     fun start(onResult: (String) -> Unit, onError: (String) -> Unit) {
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            onError("Este teléfono no tiene reconocimiento de voz. Instala un motor de voz en Ajustes.")
+        detenerManosLibres()
+        if (!disponible()) {
+            onError("Este teléfono no tiene reconocimiento de voz. Abre Ajustes → Voz y instala uno.")
             return
         }
         handler.post {
             stop()
-            val created = SpeechRecognizer.createSpeechRecognizer(context)
-            recognizer = created
-            created.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    _listening.value = true
-                }
+            escuchar(unaVez = true, onResult = onResult, onError = onError)
+        }
+    }
 
-                override fun onBeginningOfSpeech() = Unit
-                override fun onRmsChanged(rmsdB: Float) = Unit
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
+    /** One-shot listening, reused by the hands-free loop. */
+    private fun escuchar(unaVez: Boolean, onResult: (String) -> Unit, onError: (String) -> Unit) {
+        val creado = SpeechRecognizer.createSpeechRecognizer(context)
+        recognizer = creado
+        creado.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                _listening.value = true
+            }
 
-                override fun onEndOfSpeech() {
-                    _listening.value = false
-                }
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
 
-                override fun onError(error: Int) {
-                    _listening.value = false
+            override fun onEndOfSpeech() {
+                _listening.value = false
+            }
+
+            override fun onError(error: Int) {
+                _listening.value = false
+                if (continuo) {
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        detenerManosLibres()
+                        alFallo?.invoke(errorText(error))
+                    } else {
+                        reiniciar()
+                    }
+                } else {
                     onError(errorText(error))
                 }
+            }
 
-                override fun onResults(results: Bundle?) {
-                    _listening.value = false
-                    val text = results
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
-                        .orEmpty()
-                    _partial.value = ""
+            override fun onResults(results: Bundle?) {
+                _listening.value = false
+                val text = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    .orEmpty()
+                _partial.value = ""
+                if (continuo) {
+                    val limpio = text.trim()
+                    if (limpio.isNotBlank()) {
+                        if (despierto) {
+                            despierto = false
+                            alComando?.invoke(limpio)
+                        } else {
+                            val resto = sinPalabraClave(limpio)
+                            if (resto != null) {
+                                if (resto.isNotBlank()) alComando?.invoke(resto) else despierto = true
+                            }
+                        }
+                    }
+                    reiniciar()
+                } else {
                     if (text.isBlank()) onError("No te escuché. Inténtalo otra vez.") else onResult(text)
                 }
-
-                override fun onPartialResults(partialResults: Bundle?) {
-                    partialResults
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
-                        ?.let { _partial.value = it }
-                }
-
-                override fun onEvent(eventType: Int, params: Bundle?) = Unit
-            })
-
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
             }
-            created.startListening(intent)
+
+            override fun onPartialResults(partialResults: Bundle?) {
+                partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.let { _partial.value = it }
+            }
+
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+            if (continuo) {
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1000L)
+            }
         }
+        runCatching { creado.startListening(intent) }.onFailure {
+            if (!unaVez && continuo) reiniciar() else onError("No pude abrir el micrófono.")
+        }
+    }
+
+    private fun reiniciar() {
+        if (!continuo) return
+        runCatching { recognizer?.destroy() }
+        recognizer = null
+        handler.postDelayed({
+            if (continuo) escuchar(unaVez = false, onResult = {}, onError = {})
+        }, 400)
+    }
+
+    /** Starts the hands-free loop. It calls [onComando] with what comes after "Hey Tux". */
+    fun iniciarManosLibres(onComando: (String) -> Unit, onError: (String) -> Unit) {
+        if (!disponible()) {
+            onError("Este teléfono no tiene reconocimiento de voz. Abre Ajustes → Voz y instala uno.")
+            return
+        }
+        detenerManosLibres()
+        continuo = true
+        despierto = false
+        alComando = onComando
+        alFallo = onError
+        _manosLibres.value = true
+        handler.post {
+            stop()
+            escuchar(unaVez = false, onResult = {}, onError = onError)
+        }
+    }
+
+    fun detenerManosLibres() {
+        continuo = false
+        despierto = false
+        _manosLibres.value = false
+        alComando = null
+        runCatching { recognizer?.destroy() }
+        recognizer = null
+        _listening.value = false
+        _partial.value = ""
     }
 
     fun stop() {
@@ -91,12 +180,24 @@ class Listener(private val context: Context) {
         }
     }
 
+    /**
+     * Null when [texto] has no wake word. Otherwise, the words after the wake word, which can
+     * be empty when the user only said "Hey Tux".
+     */
+    private fun sinPalabraClave(texto: String): String? {
+        val bajo = texto.lowercase(Locale.getDefault())
+        val claves = listOf("hey tux", "oye tux", "hola tux", "hey, tux", "eh tux", "tux")
+        val clave = claves.firstOrNull { bajo.contains(it) } ?: return null
+        val corte = bajo.indexOf(clave) + clave.length
+        return texto.substring(corte).trim().trimStart(',', '.', ':', ';', ' ').trim()
+    }
+
     private fun errorText(code: Int): String = when (code) {
         SpeechRecognizer.ERROR_NO_MATCH -> "No entendí lo que dijiste."
         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No escuché nada."
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Falta el permiso del micrófono."
         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-            "Sin conexión para la voz. Descarga el paquete de español sin conexión en Ajustes de voz."
+            "Sin conexión para la voz. Instala el paquete de español sin conexión en Ajustes de voz."
         else -> "Error de voz ($code)."
     }
 }

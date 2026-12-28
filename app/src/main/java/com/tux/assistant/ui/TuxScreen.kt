@@ -1,6 +1,8 @@
 package com.tux.assistant.ui
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -67,9 +69,9 @@ import com.tux.assistant.Msg
 import com.tux.assistant.TuxViewModel
 import com.tux.assistant.core.BrainState
 import com.tux.assistant.core.ModelStore
+import com.tux.assistant.core.Registro
 import com.tux.assistant.lock.Guardia
 import com.tux.assistant.updates.Updater
-import com.tux.assistant.license.Licencia
 import com.tux.assistant.server.ServerService
 import com.tux.assistant.server.TuxServer
 import com.tux.assistant.tools.AccessibilityBridge
@@ -136,6 +138,26 @@ fun TuxScreen(vm: TuxViewModel = viewModel()) {
         }
 
         HorizontalDivider(color = Color(0xFF16232A))
+
+        if (brainState is BrainState.Idle || brainState is BrainState.Failed) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    if (ModelStore.actual(context) == null) "Elige un modelo GGUF en Ajustes."
+                    else "El modelo está descargado, pero no cargado.",
+                    color = TuxMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                if (ModelStore.actual(context) != null) {
+                    Button(onClick = { vm.loadModel() }) { Text("Cargar modelo") }
+                }
+                OutlinedButton(onClick = { showSettings = true }) { Text("Ajustes") }
+            }
+        }
 
         LazyColumn(
             state = listState,
@@ -253,7 +275,6 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
     var codigo by remember { mutableStateOf<String?>(null) }
     var seconds by remember { mutableStateOf(0L) }
     var refresh by remember { mutableStateOf(0) }
-    var textoLicencia by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val devices = remember(refresh) { vm.pairing.devices() }
     val samples = remember(refresh, vm.voiceRevision) { vm.voiceProfile.samples() }
@@ -321,6 +342,18 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
                     color = TuxMuted,
                     fontSize = 12.sp,
                 )
+            }
+            vm.modelos.forEach { file ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        (if (ModelStore.esElegido(context, file)) "● " else "○ ") + ModelStore.describe(file),
+                        color = if (ModelStore.esElegido(context, file)) TuxMint else TuxMuted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { vm.usarModelo(file) }) { Text("Usar", color = TuxMint, fontSize = 12.sp) }
+                    TextButton(onClick = { vm.borrarModelo(file) }) { Text("Borrar", color = Color(0xFFFF8A80), fontSize = 12.sp) }
+                }
             }
             falloModelo?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -462,6 +495,66 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
             if (devices.isEmpty()) Text("Ningún dispositivo vinculado.", color = TuxMuted, fontSize = 12.sp)
         }
 
+        Section("Manos libres") {
+            val permisoManos = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                if (granted) vm.activarManosLibres(true)
+                else vm.showError("Necesito el permiso del micrófono para el modo manos libres.")
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = vm.manosLibres,
+                    onCheckedChange = { on ->
+                        if (!on) {
+                            vm.activarManosLibres(false)
+                        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            vm.activarManosLibres(true)
+                        } else {
+                            permisoManos.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                )
+                Text(
+                    if (vm.manosLibres) "  Te escucho: di «Hey Tux»" else "  Manos libres apagado",
+                    color = TuxText,
+                    fontSize = 14.sp,
+                )
+            }
+            Text(
+                "Con manos libres, Tux deja el micrófono abierto y espera «Hey Tux». " +
+                    "Después del saludo, di lo que quieres. Necesita el permiso del micrófono y un motor de voz.",
+                color = TuxMuted,
+                fontSize = 12.sp,
+            )
+        }
+
+        Section("Voz del teléfono") {
+            Text(
+                if (vm.listener.disponible()) "Hay un motor de reconocimiento de voz instalado."
+                else "No hay motor de reconocimiento de voz. Tux no puede escucharte hasta que instales uno.",
+                color = if (vm.listener.disponible()) TuxMint else Color(0xFFFF8A80),
+                fontSize = 13.sp,
+            )
+            Text(
+                "En muchos teléfonos el motor es la app de Google. También puedes instalar «Speech Services by Google» " +
+                    "y descargar el español sin conexión.",
+                color = TuxMuted,
+                fontSize = 12.sp,
+            )
+            OutlinedButton(onClick = {
+                runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+                    .onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            }) { Text("Ajustes de voz del teléfono") }
+            OutlinedButton(onClick = {
+                runCatching {
+                    context.startActivity(Intent("android.speech.tts.engine.INSTALL_TTS_DATA"))
+                }.onFailure {
+                    runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                }
+            }) { Text("Instalar datos de voz") }
+        }
+
         Section("Tu voz") {
             Text(
                 "Graba las 5 frases en voz alta y clara, cerca del micrófono. Tux mide tu tono y tu " +
@@ -510,32 +603,57 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
             )
         }
 
-        Section("Licencia") {
-            val info = remember(refresh) { vm.licencia.info() }
+        Section("Registro de errores") {
+            var log by remember { mutableStateOf(Registro.leer(context)) }
+            var aviso by remember { mutableStateOf<String?>(null) }
             Text(
-                info.detalle,
-                color = if (info.estado == Licencia.Estado.VENCIDA) Color(0xFFFF8A80) else TuxMint,
-                fontSize = 13.sp,
-            )
-            Text("Id de este teléfono: ${vm.licencia.deviceId}", color = TuxMuted, fontSize = 12.sp)
-            OutlinedTextField(
-                value = textoLicencia,
-                onValueChange = { textoLicencia = it },
-                label = { Text("Pega tu licencia", fontSize = 12.sp) },
-                modifier = Modifier.fillMaxWidth(),
-                maxLines = 3,
-            )
-            Button(onClick = {
-                if (vm.activarLicencia(textoLicencia) == null) {
-                    textoLicencia = ""
-                    refresh++
-                }
-            }) { Text("Activar licencia") }
-            Text(
-                "La licencia es opcional. Sin ella, Tux y su servidor funcionan igual: no hay que pagar nada.",
+                "Aquí se guarda lo que pasa dentro de Tux: cargas del modelo, memoria baja y " +
+                    "errores. Si el chat se cierra solo, abre esta pantalla y comparte el texto.",
                 color = TuxMuted,
                 fontSize = 12.sp,
             )
+            Text(
+                log.ifBlank { "(sin errores registrados)" }.takeLast(4000),
+                color = TuxText,
+                fontSize = 10.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 220.dp)
+                    .background(TuxSurface, RoundedCornerShape(10.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(8.dp),
+            )
+            aviso?.let { Text(it, color = TuxMint, fontSize = 11.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { log = Registro.leer(context) }) { Text("Actualizar") }
+                OutlinedButton(onClick = {
+                    val texto = log.ifBlank { "(sin errores)" }
+                    runCatching {
+                        val portapapeles = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        portapapeles.setPrimaryClip(ClipData.newPlainText("Registro de Tux", texto))
+                        aviso = "Copiado al portapapeles."
+                    }
+                }) { Text("Copiar") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    val texto = log.ifBlank { "(sin errores)" }
+                    runCatching {
+                        val enviar = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Registro de errores de Tux")
+                            putExtra(Intent.EXTRA_TEXT, texto)
+                        }
+                        context.startActivity(Intent.createChooser(enviar, "Compartir el registro"))
+                    }
+                }) { Text("Compartir") }
+                OutlinedButton(onClick = {
+                    Registro.borrar(context)
+                    log = ""
+                    aviso = "Registro borrado."
+                }) { Text("Borrar", color = Color(0xFFFF8A80)) }
+            }
         }
 
         Section("Permisos") {

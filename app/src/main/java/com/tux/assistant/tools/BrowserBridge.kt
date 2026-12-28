@@ -32,6 +32,7 @@ object BrowserBridge {
         val clean = if (url.startsWith("http")) url else "https://$url"
         val intent = Intent(ctx, BrowserActivity::class.java)
             .putExtra(BrowserActivity.EXTRA_URL, clean)
+            .putExtra(BrowserActivity.EXTRA_INTERNO, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
             ctx.startActivity(intent)

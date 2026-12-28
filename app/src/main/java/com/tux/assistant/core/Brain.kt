@@ -1,5 +1,6 @@
 package com.tux.assistant.core
 
+import android.app.ActivityManager
 import android.content.Context
 import com.tux.assistant.BuildConfig
 import com.suhel.llamabro.ContextSize
@@ -21,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 sealed interface BrainState {
@@ -39,6 +41,9 @@ class Brain(private val ctx: Context) {
     companion object {
         /** The file that the build can put inside the APK, when the build asks for it. */
         private const val MODELO_ASSET = "Qwen3-1.7B-Q4_K_M.gguf"
+
+        /** A small phone can take a minute or two; after this, tell the user instead of waiting. */
+        private const val LOAD_TIMEOUT_MS = 180_000L
     }
 
     private val llama: LlamaBro by lazy { LlamaBro.create(ctx) }
@@ -52,6 +57,13 @@ class Brain(private val ctx: Context) {
 
     val isReady: Boolean get() = chat != null
 
+    /** Total RAM of the phone, to pick a context the phone can hold. */
+    private fun ramTotalGb(): Long = runCatching {
+        val info = ActivityManager.MemoryInfo()
+        (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+        info.totalMem / (1024L * 1024L * 1024L)
+    }.getOrDefault(4L)
+
     suspend fun load() = mutex.withLock {
         if (chat != null) return@withLock
         _state.value = BrainState.Loading("Buscando el modelo…")
@@ -64,27 +76,47 @@ class Brain(private val ctx: Context) {
                 )
                 return@withLock
             }
-            val loaded = llama.loadModel(
-                source = ModelSource.file(local),
-                onProgress = { progress ->
-                    _state.value = BrainState.Loading(
-                        when (progress) {
-                            is LoadProgress.Fetching -> "Descargando el modelo…"
-                            is LoadProgress.Loading -> "Cargando el modelo…"
-                        },
-                    )
-                },
-            ) {
-                // Fixed and small: the phone has 4 GB and Android keeps the rest.
-                // Tool results are capped at 2000 characters so the history fits here.
-                contextSize = ContextSize.UpTo(4096)
-                // MediaTek GPUs are not tested with llama.cpp, so stay on the CPU.
-                devicePolicy = DevicePolicy.Only(DeviceKind.Cpu)
+            // A 4 GB phone cannot hold 4096 tokens of a 1.7B model next to Android.
+            // The context shrinks on small phones instead of being killed by the system.
+            val contexto = if (ramTotalGb() >= 6L) 4096 else 2048
+            val modelo = File(local)
+            Registro.anotar(
+                ctx,
+                "Cargando ${modelo.name} (${modelo.length() / (1024 * 1024)} MB), " +
+                    "RAM ${ramTotalGb()} GB, contexto $contexto",
+            )
+            val loaded = withTimeoutOrNull(LOAD_TIMEOUT_MS) {
+                llama.loadModel(
+                    source = ModelSource.file(local),
+                    onProgress = { progress ->
+                        _state.value = BrainState.Loading(
+                            when (progress) {
+                                is LoadProgress.Fetching -> "Descargando el modelo…"
+                                is LoadProgress.Loading -> "Cargando el modelo… (${File(local).name})"
+                            },
+                        )
+                    },
+                ) {
+                    // Tool results are capped at 2000 characters so the history fits here.
+                    contextSize = ContextSize.UpTo(contexto)
+                    // MediaTek GPUs are not tested with llama.cpp, so stay on the CPU.
+                    devicePolicy = DevicePolicy.Only(DeviceKind.Cpu)
+                }
+            }
+            if (loaded == null) {
+                Registro.anotar(ctx, "El modelo no cargó en $LOAD_TIMEOUT_MS ms")
+                _state.value = BrainState.Failed(
+                    "El modelo tardó demasiado en cargar. Prueba uno más pequeño (Qwen2.5 0.5B Q4) " +
+                        "o cierra otras apps y pulsa Reintentar.",
+                )
+                return@withLock
             }
             model = loaded
             chat = newConversation(loaded)
             _state.value = BrainState.Ready
+            Registro.anotar(ctx, "Modelo listo")
         } catch (t: Throwable) {
+            Registro.fallo(ctx, t)
             _state.value = BrainState.Failed(t.message ?: t::class.java.simpleName)
         }
     }

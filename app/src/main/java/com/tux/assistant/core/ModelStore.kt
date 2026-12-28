@@ -17,8 +17,21 @@ object ModelStore {
 
     fun dir(ctx: Context): File = File(ctx.filesDir, "modelo").apply { mkdirs() }
 
-    /** The model in use: the newest GGUF that the user put in the app. */
-    fun actual(ctx: Context): File? = modelos(ctx).maxByOrNull { it.lastModified() }
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("tux_modelo", Context.MODE_PRIVATE)
+
+    /** The model in use: the one the user chose, or else the newest GGUF. */
+    fun actual(ctx: Context): File? {
+        val todos = modelos(ctx)
+        val elegido = prefs(ctx).getString("elegido", null)
+        return todos.firstOrNull { it.name == elegido } ?: todos.maxByOrNull { it.lastModified() }
+    }
+
+    /** Picks one of the models already copied into the app, for the next load. */
+    fun elegir(ctx: Context, file: File) {
+        prefs(ctx).edit().putString("elegido", file.name).apply()
+    }
+
+    fun esElegido(ctx: Context, file: File): Boolean = actual(ctx)?.name == file.name
 
     fun modelos(ctx: Context): List<File> = dir(ctx).listFiles()
         ?.filter { it.isFile && it.name.endsWith(".gguf", ignoreCase = true) && it.length() > MINIMO }
@@ -57,7 +70,19 @@ object ModelStore {
 
     suspend fun borrar(ctx: Context, file: File) = withContext(Dispatchers.IO) {
         file.delete()
+        if (prefs(ctx).getString("elegido", null) == file.name) {
+            prefs(ctx).edit().remove("elegido").apply()
+        }
         modelos(ctx)
+    }
+
+    /** Removes a model and gives back the list that is left. */
+    fun borrarAhora(ctx: Context, file: File): List<File> {
+        file.delete()
+        if (prefs(ctx).getString("elegido", null) == file.name) {
+            prefs(ctx).edit().remove("elegido").apply()
+        }
+        return modelos(ctx)
     }
 
     /** Name and size, to show in Ajustes. */

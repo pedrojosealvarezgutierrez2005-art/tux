@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tux.assistant.core.BrainState
 import com.tux.assistant.core.ModelStore
+import com.tux.assistant.core.Registro
 import com.tux.assistant.launcher.TuxMood
 import com.tux.assistant.voice.Listener
 import com.tux.assistant.voice.Speaker
@@ -28,7 +29,6 @@ class TuxViewModel(app: Application) : AndroidViewModel(app) {
     val brain = tux.brain
     val pairing = tux.pairing
     val server = tux.server
-    val licencia = tux.licencia
     val speaker = Speaker(app)
     val listener = Listener(app)
     val voiceProfile = VoiceProfile(app)
@@ -65,10 +65,61 @@ class TuxViewModel(app: Application) : AndroidViewModel(app) {
     var voiceRevision by mutableIntStateOf(0)
         private set
 
+    /** Hands-free mode: Tux keeps the microphone open and waits for "Hey Tux". */
+    var manosLibres by mutableStateOf(false)
+        private set
+
+    /** The GGUF files already copied into the app. */
+    var modelos by mutableStateOf<List<java.io.File>>(emptyList())
+        private set
+
+    fun refrescarModelos() {
+        modelos = ModelStore.modelos(getApplication())
+    }
+
+    /** Chooses a model and loads it again. */
+    fun usarModelo(file: java.io.File) {
+        ModelStore.elegir(getApplication(), file)
+        refrescarModelos()
+        recargarModelo()
+    }
+
+    fun borrarModelo(file: java.io.File) {
+        modelos = ModelStore.borrarAhora(getApplication(), file)
+        recargarModelo()
+    }
+
+    fun activarManosLibres(activo: Boolean) {
+        manosLibres = activo
+        getApplication<Application>().getSharedPreferences("tux_voz", Application.MODE_PRIVATE)
+            .edit().putBoolean("manos_libres", activo).apply()
+        if (activo) {
+            listener.iniciarManosLibres(
+                onComando = { texto -> send(texto) },
+                onError = { message ->
+                    manosLibres = false
+                    error = message
+                },
+            )
+        } else {
+            listener.detenerManosLibres()
+        }
+    }
+
     init {
         speaker.perfil = { voiceProfile.perfil() }
         perfilVoz = voiceProfile.perfil()
         speaker.init()
+        refrescarModelos()
+        if (getApplication<Application>().getSharedPreferences("tux_voz", Application.MODE_PRIVATE)
+                .getBoolean("manos_libres", false)
+        ) {
+            viewModelScope.launch {
+                kotlinx.coroutines.delay(1500)
+                if (!brain.isReady) return@launch
+                activarManosLibres(true)
+            }
+        }
         viewModelScope.launch {
             if (perfilVoz == null) {
                 val base = withContext(Dispatchers.IO) { voiceProfile.sembrarBase() }
@@ -78,7 +129,18 @@ class TuxViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        viewModelScope.launch { brain.load() }
+        // A big model on a small phone is what made Tux hang on "cargando modelo".
+        // With 4 GB of RAM, only a small model starts by itself; a big one waits
+        // for the user to press "Cargar modelo".
+        val modelo = ModelStore.actual(app)
+        val ramGb = runCatching {
+            val info = android.app.ActivityManager.MemoryInfo()
+            (app.getSystemService(Application.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(info)
+            info.totalMem / (1024L * 1024L * 1024L)
+        }.getOrDefault(4L)
+        if (modelo != null && (ramGb >= 6L || modelo.length() <= 1_500_000_000L)) {
+            viewModelScope.launch { brain.load() }
+        }
     }
 
     fun cambiarMiVoz(activo: Boolean) {
@@ -103,6 +165,7 @@ class TuxViewModel(app: Application) : AndroidViewModel(app) {
                     error = "No obtuve respuesta del modelo."
                 }
             } catch (t: Throwable) {
+                Registro.fallo(getApplication(), t)
                 error = t.message ?: "Error del modelo."
             } finally {
                 streaming = ""
@@ -113,6 +176,7 @@ class TuxViewModel(app: Application) : AndroidViewModel(app) {
 
     fun listen() {
         error = null
+        if (manosLibres) listener.detenerManosLibres()
         listener.start(
             onResult = { text -> send(text) },
             onError = { message -> error = message },
@@ -141,8 +205,10 @@ class TuxViewModel(app: Application) : AndroidViewModel(app) {
                 ModelStore.importar(getApplication(), uri, nombre)
                 null
             } catch (t: Throwable) {
+                Registro.fallo(getApplication(), t)
                 t.message ?: "No pude copiar el modelo."
             }
+            refrescarModelos()
             if (fallo == null) {
                 brain.recargar()
                 brain.load()
@@ -187,13 +253,6 @@ class TuxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Saves a licence. Returns the reason when it is not valid. */
-    fun activarLicencia(texto: String): String? {
-        val fallo = licencia.instalar(texto)
-        if (fallo == null) error = null else error = fallo
-        return fallo
-    }
-
     val modelState: BrainState get() = brain.state.value
 
     fun showError(message: String) {
@@ -201,6 +260,7 @@ class TuxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        listener.detenerManosLibres()
         listener.stop()
         speaker.shutdown()
         super.onCleared()

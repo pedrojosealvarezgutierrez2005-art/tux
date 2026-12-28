@@ -6,9 +6,15 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.StatFs
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.widget.Toast
@@ -17,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.net.NetworkInterface
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -59,7 +66,9 @@ class TerminalEnv(private val ctx: Context) {
         if (salida == LIMPIAR) Salida.Limpiar else Salida.Texto(salida.ifBlank { "(sin salida)" })
     }
 
-    private suspend fun cuando(cmd: String, args: List<String>, linea: String): String = when (cmd) {
+    private suspend fun cuando(original: String, args: List<String>, linea: String): String {
+        val cmd = cuandoAlias(original)
+        return when (cmd) {
         "help", "ayuda" -> AYUDA
         "clear", "cls", "limpiar" -> LIMPIAR
         "pwd" -> dir.absolutePath
@@ -105,9 +114,62 @@ class TerminalEnv(private val ctx: Context) {
             Toast.makeText(ctx, texto.ifBlank { "Tux" }, Toast.LENGTH_SHORT).show()
             "aviso mostrado"
         }
+        "portapapeles" -> {
+            if (args.isEmpty()) {
+                portapapeles() ?: "(vacío)"
+            } else {
+                portapapeles(args.joinToString(" "))
+                "copiado al portapapeles"
+            }
+        }
         "termux-vibrate" -> vibrar(args.firstOrNull()?.toLongOrNull() ?: 200L)
         "termux-notification" -> "usa Ajustes de Tux para las notificaciones del servicio"
+        "grep" -> grep(args)
+        "find" -> encontrar(args)
+        "du" -> du(args)
+        "head" -> lineas(args, desdeElFinal = false)
+        "tail" -> lineas(args, desdeElFinal = true)
+        "wc" -> contar(args)
+        "ps" -> procesos()
+        "ip" -> red()
+        "apps" -> aplicaciones()
+        "say" -> decir(args.joinToString(" "))
+        "torch" -> linterna(args.firstOrNull())
+        "volume" -> volumen(args.firstOrNull())
+        "history" -> historial()
         else -> Shell.run(linea)
+        }
+    }
+
+    /** Spanish and short names, all pointing to the same command. */
+    private fun cuandoAlias(nombre: String): String = when (nombre) {
+        "ayuda" -> "help"
+        "limpiar" -> "clear"
+        "listar" -> "ls"
+        "ver", "leer" -> "cat"
+        "crear", "carpeta" -> "mkdir"
+        "borrar", "eliminar" -> "rm"
+        "copiar" -> "cp"
+        "mover", "renombrar" -> "mv"
+        "tocar", "nuevo" -> "touch"
+        "fecha", "hora" -> "date"
+        "abrir" -> "open"
+        "bateria" -> "termux-battery-status"
+        "vibrar" -> "termux-vibrate"
+        "avisar" -> "termux-toast"
+        "portapapeles" -> "portapapeles"
+        "memoria" -> "free"
+        "discos", "espacio" -> "df"
+        "buscar", "buscar-texto" -> "grep"
+        "encontrar", "localizar" -> "find"
+        "procesos" -> "ps"
+        "red", "wifi" -> "ip"
+        "aplicaciones", "apps" -> "apps"
+        "decir", "hablar" -> "say"
+        "linterna" -> "torch"
+        "volumen" -> "volume"
+        "historial" -> "history"
+        else -> nombre
     }
 
     private fun partir(linea: String): List<String> {
@@ -127,6 +189,153 @@ class TerminalEnv(private val ctx: Context) {
         }
         if (actual.isNotEmpty()) out.add(actual.toString())
         return out
+    }
+
+    private fun grep(args: List<String>): String {
+        if (args.size < 2) return "uso: grep texto archivo"
+        val aguja = args[0]
+        val f = ruta(args[1])
+        if (!f.isFile) return "error: ${args[1]} no existe"
+        if (f.length() > 500_000L) return "error: ${f.name} es muy grande para grep"
+        val halladas = runCatching { f.readLines() }.getOrElse { return "error: ${it.message}" }
+            .withIndex()
+            .filter { it.value.contains(aguja, ignoreCase = true) }
+            .take(200)
+        return if (halladas.isEmpty()) "sin coincidencias"
+        else halladas.joinToString("\n") { "${it.index + 1}: ${it.value}" }
+    }
+
+    private fun encontrar(args: List<String>): String {
+        val patron = args.firstOrNull { !it.startsWith("/") } ?: return "uso: find nombre [carpeta]"
+        val base = args.firstOrNull { it.startsWith("/") || it.startsWith("~") }?.let { ruta(it) } ?: dir
+        if (!base.isDirectory) return "error: ${base.absolutePath} no es una carpeta"
+        val salida = mutableListOf<String>()
+        runCatching {
+            base.walkTopDown().maxDepth(8).forEach { f ->
+                if (salida.size < 200 && f.name.contains(patron, ignoreCase = true)) {
+                    salida.add(f.absolutePath)
+                }
+            }
+        }
+        return if (salida.isEmpty()) "sin coincidencias" else salida.joinToString("\n")
+    }
+
+    private fun du(args: List<String>): String {
+        val base = args.lastOrNull { !it.startsWith("-") }?.let { ruta(it) } ?: dir
+        if (!base.exists()) return "error: $base no existe"
+        val total = runCatching {
+            base.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+        }.getOrDefault(0L)
+        return "${humano(total)}  ${base.absolutePath}"
+    }
+
+    private fun lineas(args: List<String>, desdeElFinal: Boolean): String {
+        val n = args.firstOrNull { it.toIntOrNull() != null }?.toIntOrNull() ?: 10
+        val f = args.firstOrNull { it.toIntOrNull() == null && !it.startsWith("-") }?.let { ruta(it) }
+            ?: return "uso: ${if (desdeElFinal) "tail" else "head"} [-n] archivo"
+        if (!f.isFile) return "error: ${f.name} no existe"
+        if (f.length() > 500_000L) return "error: ${f.name} es muy grande"
+        val todas = runCatching { f.readLines() }.getOrElse { return "error: ${it.message}" }
+        val trozo = if (desdeElFinal) todas.takeLast(n.coerceIn(1, 500)) else todas.take(n.coerceIn(1, 500))
+        return trozo.joinToString("\n")
+    }
+
+    private fun contar(args: List<String>): String {
+        val f = args.firstOrNull { !it.startsWith("-") }?.let { ruta(it) }
+            ?: return "uso: wc archivo"
+        if (!f.isFile) return "error: ${f.name} no existe"
+        val texto = runCatching { f.readText() }.getOrElse { return "error: ${it.message}" }
+        val lineas = if (texto.isEmpty()) 0 else texto.lines().size
+        val palabras = texto.split(Regex("\\s+")).count { it.isNotBlank() }
+        return "$lineas líneas  $palabras palabras  ${texto.length} caracteres  ${f.name}"
+    }
+
+    private fun procesos(): String {
+        val manager = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val lista = runCatching { manager.runningAppProcesses }.getOrNull().orEmpty()
+        if (lista.isEmpty()) return "el sistema no deja ver los procesos de otras apps"
+        return lista.sortedBy { it.processName }.joinToString("\n") { p ->
+            "PID ${p.pid.toString().padEnd(7)} ${p.processName}"
+        }
+    }
+
+    private fun red(): String {
+        val salida = mutableListOf<String>()
+        runCatching {
+            NetworkInterface.getNetworkInterfaces().asSequence()
+                .filter { it.isUp && !it.isLoopback }
+                .forEach { tarjeta ->
+                    tarjeta.inetAddresses.asSequence()
+                        .filter { !it.isLoopbackAddress && it.address.size == 4 }
+                        .forEach { ip -> salida.add("${tarjeta.name}: ${ip.hostAddress}") }
+                }
+        }
+        return if (salida.isEmpty()) "sin red" else salida.joinToString("\n")
+    }
+
+    private fun aplicaciones(): String {
+        val pm = ctx.packageManager
+        return pm.getInstalledApplications(0)
+            .map { "${pm.getApplicationLabel(it)}\t${it.packageName}" }
+            .sorted()
+            .take(300)
+            .joinToString("\n")
+    }
+
+    private fun decir(texto: String): String {
+        if (texto.isBlank()) return "uso: say texto"
+        val motor = TextToSpeech(ctx) { estado ->
+            if (estado == TextToSpeech.SUCCESS) {
+                // Nothing to keep: the phone reads the text once and the engine closes.
+            }
+        }
+        motor.language = Locale("es", "ES")
+        motor.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) = Unit
+            override fun onDone(utteranceId: String?) {
+                Handler(Looper.getMainLooper()).postDelayed({ runCatching { motor.shutdown() } }, 500)
+            }
+
+            @Deprecated("Motores antiguos")
+            override fun onError(utteranceId: String?) = Unit
+            override fun onError(utteranceId: String?, errorCode: Int) = Unit
+        })
+        motor.speak(texto.take(1_000), TextToSpeech.QUEUE_FLUSH, null, "tux_say")
+        return "diciendo: ${texto.take(60)}"
+    }
+
+    private fun linterna(orden: String?): String {
+        val camara = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val id = runCatching { camara.cameraIdList.firstOrNull { i ->
+            camara.getCameraCharacteristics(i)
+                .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+        } }.getOrNull() ?: return "este teléfono no tiene linterna"
+        val encender = orden == null || orden == "on" || orden == "encender" || orden == "1"
+        return runCatching {
+            camara.setTorchMode(id, encender)
+            if (encender) "linterna encendida" else "linterna apagada"
+        }.getOrElse { "error: ${it.message}" }
+    }
+
+    private fun volumen(orden: String?): String {
+        val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val maximo = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val actual = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val nuevo = when {
+            orden == null || orden == "ver" -> actual
+            orden == "subir" -> (actual + 1).coerceAtMost(maximo)
+            orden == "bajar" -> (actual - 1).coerceAtLeast(0)
+            else -> orden.toIntOrNull()?.let { (it * maximo / 100).coerceIn(0, maximo) } ?: actual
+        }
+        if (nuevo != actual) audio.setStreamVolume(AudioManager.STREAM_MUSIC, nuevo, 0)
+        return "volumen de música: ${nuevo * 100 / maximo}% ($nuevo/$maximo)"
+    }
+
+    private fun historial(): String {
+        val guardado = ctx.getSharedPreferences("tux_terminal", Context.MODE_PRIVATE)
+            .getString("historial", "").orEmpty()
+        val lista = guardado.split("\n").filter { it.isNotBlank() }
+        return if (lista.isEmpty()) "(sin historial)" else lista.takeLast(40).joinToString("\n")
     }
 
     private fun ruta(nombre: String): File =
@@ -379,13 +588,22 @@ class TerminalEnv(private val ctx: Context) {
         }
 
         val AYUDA = """
-            Comandos de Tux (vienen dentro de la app, no hace falta Termux):
+            Comandos de Tux (vienen dentro de la app, no hace falta Termux).
+            Archivos:
               ls [-l] · cd · pwd · cat · mkdir · rm [-r] · cp · mv · touch · echo texto > archivo
+              grep texto archivo · find nombre [carpeta] · du [carpeta]
+              head [-n] archivo · tail [-n] archivo · wc archivo
+            Teléfono:
               df [-h] · free · date · uname -a · whoami · id · getprop [clave]
+              ps · ip · apps · history · volume [0-100|subir|bajar] · torch [on|off]
               pm list packages · am start -n paquete/.Clase · am start -d url · open paquete
               termux-battery-status · termux-clipboard-get · termux-clipboard-set texto
-              termux-toast texto · termux-vibrate [ms]
-              clear · help
+              termux-toast texto · termux-vibrate [ms] · say texto
+            También en español:
+              ayuda · limpiar · listar · ver · crear · borrar · copiar · mover · tocar
+              fecha · abrir · bateria · memoria · discos · procesos · red · aplicaciones
+              decir · linterna · volumen · historial · portapapeles · vibrar · avisar
+            clear · help
             Lo demás va a un shell real: root, Shizuku o el de la app (solo su carpeta).
         """.trimIndent()
     }

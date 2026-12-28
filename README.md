@@ -108,30 +108,13 @@ El motor de voz está dentro de la app y no descarga nada:
 Esto es un clon de **timbre y tono**, no una red neuronal de clonación. Suena a una voz con tu
 tono y tu color, pero la pronunciación sigue siendo la del motor del sistema.
 
-## Licencia (opcional)
-
-Nada de Tux necesita una licencia: ni la app, ni el servidor, ni la vinculación. No hay
-servidor externo ni pagos. La licencia es solo un texto firmado con la clave privada del
-vendedor por si quieres vender copias: la app comprueba la firma con la clave pública que lleva
-dentro, así que nadie puede inventar ni editar una licencia.
-
-1. El cliente abre Ajustes → Licencia y te manda el **id de este teléfono**.
-2. Tú creas la licencia:
-   ```bash
-   ./tools/firmar_licencia.sh cliente@ejemplo.com 365 <idDelTelefono>
-   ```
-   Sin el id, la licencia vale en cualquier teléfono (`*`).
-3. El cliente pega el texto en Ajustes → Licencia → Activar licencia.
-
-La clave privada está en `keys/licencias_privada.pem` y **no se sube** al repositorio
-(está en `.gitignore`). Guárdala bien: sin ella no se pueden firmar más licencias.
-
 ## Qué falta todavía
 
 1. **Sincronización con PC (SSH, Syncthing, ntfy).** No está: hoy se pasa por el servidor web
    del teléfono o por el navegador.
-2. **Wake word ("Hey Tux") con la pantalla apagada.** No está: se habla pulsando el micrófono.
-   El servicio mantiene Tux vivo, pero no escucha solo.
+2. **Wake word ("Hey Tux") con la pantalla apagada.** Dentro del chat sí funciona el modo
+   manos libres. Con la pantalla apagada todavía no: el servicio mantiene Tux vivo, pero el
+   micrófono solo se abre con la app delante.
 3. **Clon de voz neuronal.** El motor actual copia tu tono y tu timbre (ver arriba). Un clon
    neuronal real en español necesita un modelo de clonación de unos 100 MB o más (por ejemplo
    NeuTTS Mini 1 o PocketTTS). No está integrado.
@@ -236,13 +219,12 @@ app/src/main/java/com/tux/assistant/
   updates/    Actualizaciones y vuelta a la versión anterior
   voice/      Altavoz, micrófono y grabación de muestras
   voz/        Motor de voz propio: MotorVoz y dsp/ (FFT, WAV, análisis, procesado)
-  license/    Licencias firmadas opcionales e id del teléfono
   server/     HTTP propio, vinculación y servicio en primer plano
   ui/         Cara animada y pantalla de chat
 app/src/main/assets/voz/tux.wav   muestra de voz incluida
 ```
 
-## Licencias
+## Créditos
 
 - `io.github.whyisitworking:llamabro` — Apache-2.0 (llama.cpp, MIT).
 - Qwen3 1.7B — Apache-2.0 (el modelo lo pones tú; no viaja en el APK).
