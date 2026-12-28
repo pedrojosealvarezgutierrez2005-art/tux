@@ -5,7 +5,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,6 +49,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -59,6 +62,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -121,6 +127,21 @@ fun LauncherScreen() {
     var menuApp by remember { mutableStateOf<LauncherApp?>(null) }
     var moverApp by remember { mutableStateOf<LauncherApp?>(null) }
     var nuevaCategoria by remember { mutableStateOf<String?>(null) }
+
+    var esInicio by remember { mutableStateOf(PantallaInicio.esTux(ctx)) }
+    val ciclo = LocalLifecycleOwner.current
+    val pedirInicio = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        esInicio = PantallaInicio.esTux(ctx)
+        if (!esInicio) PantallaInicio.abrirAjustes(ctx)
+    }
+
+    DisposableEffect(ciclo) {
+        val observador = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_RESUME) esInicio = PantallaInicio.esTux(ctx)
+        }
+        ciclo.lifecycle.addObserver(observador)
+        onDispose { ciclo.lifecycle.removeObserver(observador) }
+    }
 
     var release by remember { mutableStateOf<Updater.Release?>(null) }
     var showUpdate by remember { mutableStateOf(false) }
@@ -192,6 +213,33 @@ fun LauncherScreen() {
                     onSettings = { showSettings = true },
                     onUpdate = { showUpdate = true },
                 )
+            }
+
+            if (!esInicio) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Magenta.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
+                            .clickable {
+                                val intent = PantallaInicio.intentRol(ctx)
+                                if (intent != null) {
+                                    runCatching { pedirInicio.launch(intent) }
+                                        .onFailure { PantallaInicio.abrirAjustes(ctx) }
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Tux no es tu pantalla de inicio",
+                            color = Magenta,
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text("Poner", color = Cian, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
 
             if (ajustes.fijados && enInicio.isNotEmpty()) {
@@ -392,6 +440,12 @@ fun LauncherScreen() {
                 ajustes = it
             },
             onCambioCategorias = { recargar() },
+            onPredeterminar = {
+                val intent = PantallaInicio.intentRol(ctx)
+                if (intent != null) {
+                    runCatching { pedirInicio.launch(intent) }.onFailure { PantallaInicio.abrirAjustes(ctx) }
+                }
+            },
             onCerrar = { showSettings = false },
         )
     }
@@ -598,6 +652,7 @@ private fun LauncherSettingsDialog(
     propias: List<String>,
     onAjustes: (LauncherPrefs.Ajustes) -> Unit,
     onCambioCategorias: () -> Unit,
+    onPredeterminar: () -> Unit,
     onCerrar: () -> Unit,
 ) {
     var nueva by remember { mutableStateOf("") }
@@ -629,6 +684,17 @@ private fun LauncherSettingsDialog(
                 Opcion("Botones de categorías", ajustes.categorias) { onAjustes(ajustes.copy(categorias = it)) }
                 Opcion("Nombres bajo los iconos", ajustes.etiquetas) { onAjustes(ajustes.copy(etiquetas = it)) }
                 Opcion("Apps fijadas arriba", ajustes.fijados) { onAjustes(ajustes.copy(fijados = it)) }
+
+                HorizontalDivider(color = Panel)
+                TextButton(onClick = onPredeterminar) {
+                    Text("Hacer que Tux sea la pantalla de inicio", color = Cian, fontSize = 12.sp)
+                }
+                Text(
+                    "Si el teléfono vuelve a su launcher, revisa Ajustes → Apps → Apps predeterminadas → " +
+                        "Inicio. En MIUI, apaga la optimización de batería para Tux.",
+                    color = Apagado,
+                    fontSize = 11.sp,
+                )
 
                 HorizontalDivider(color = Panel)
                 Text("Tus categorías", color = Texto, fontSize = 13.sp, fontWeight = FontWeight.Medium)

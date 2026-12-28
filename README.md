@@ -63,9 +63,13 @@ No hay descargas ocultas: si no eliges archivo, Tux no baja nada de internet.
 ## El lanzador
 
 La app se puede poner como pantalla de inicio: al pulsar Inicio, Android pregunta qué app usar;
-elige **Tux** y marca "siempre". El lanzador está en `app/.../launcher/`:
+elige **Tux** y marca "siempre". Si Tux no es el inicio, la portada muestra un aviso morado
+«Tux no es tu pantalla de inicio»: al pulsarlo se pide el rol de inicio (Android 10 o más) y, si
+no hay rol, se abre la página de apps predeterminadas. También está en Ajustes del launcher.
+El lanzador está en `app/.../launcher/`:
 
 - `LauncherActivity` pinta la portada, el buscador, los chips de categoría y la rejilla de apps.
+- `PantallaInicio` comprueba si Tux es el inicio y pide el rol de inicio o abre los ajustes.
 - `AppCatalog` lee las apps instaladas con el `PackageManager` y las agrupa por nombre y paquete.
 - `SystemStats` lee batería, RAM y carga de CPU (`/proc/loadavg`), sin permisos y sin servicios.
 - `TuxMood` guarda el último uso y calcula el estado de la cara.

@@ -350,6 +350,13 @@ class TerminalEnv(private val ctx: Context) {
             },
         ).append('\n')
         append("internet: ").append(pruebaRed()).append('\n')
+        append("pantalla de inicio: ").append(
+            if (com.tux.assistant.launcher.PantallaInicio.esTux(ctx)) {
+                "Tux es tu pantalla de inicio."
+            } else {
+                "Tux no es la pantalla de inicio. Abre Tux → el aviso morado → Poner."
+            },
+        ).append('\n')
         val modelo = com.tux.assistant.core.ModelStore.actual(ctx)
         append("modelo: ").append(
             modelo?.let { "${it.name} (${it.length() / (1024 * 1024)} MB)" }
