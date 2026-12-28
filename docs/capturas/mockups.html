@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tux 0.7.0 secciones</title>
+<style>
+  :root {
+    --fondo:#1a1a2e; --panel:#23233f; --cian:#00d9ff; --magenta:#ff00ff;
+    --texto:#e8e8ff; --apagado:#9aa0c3;
+    --tuxbg:#06090c; --tuxsurf:#101a20; --mint:#7de2c3; --amber:#ffb74d;
+    --tuxtxt:#e8f3ee; --tuxmuted:#8ba6a1;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0b0b14; padding:24px; font-family:'DejaVu Sans', Arial, sans-serif; }
+  .grid { display:flex; flex-wrap:wrap; gap:24px; }
+  .phone { width:360px; height:760px; background:var(--fondo); color:var(--texto);
+    position:relative; overflow:hidden; border-radius:10px; display:flex; flex-direction:column; }
+  .mono { font-family:'DejaVu Sans Mono', Consolas, monospace; }
+  .statusbar { height:24px; display:flex; justify-content:space-between; align-items:center;
+    padding:0 12px; font-size:10px; color:#c8cce8; font-family:'DejaVu Sans Mono', monospace; }
+  .statbar { display:flex; gap:8px; }
+  /* ---------- portada ---------- */
+  .header { padding:0 14px; }
+  .hrow { display:flex; align-items:flex-start; }
+  .clock { color:var(--cian); font-weight:bold; font-size:58px; line-height:1.0;
+    font-family:'DejaVu Sans Mono', monospace; }
+  .date { color:var(--apagado); font-size:12px; font-family:'DejaVu Sans Mono', monospace; margin-top:2px; }
+  .facebox { width:74px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .mood { color:var(--magenta); font-size:9px; text-align:center; line-height:1.1; }
+  .stats { display:flex; justify-content:space-between; background:var(--panel);
+    border-radius:12px; padding:8px 12px; margin-top:8px; }
+  .stat b { display:block; color:var(--apagado); font-family:'DejaVu Sans Mono', monospace;
+    font-size:9px; font-weight:normal; }
+  .stat span { color:var(--texto); font-family:'DejaVu Sans Mono', monospace; font-size:11px; }
+  .updatebar { display:flex; align-items:center; background:rgba(255,0,255,.18);
+    border-radius:12px; padding:9px 12px; margin-top:8px; }
+  .updatebar p { margin:0; color:var(--magenta); font-size:12px; flex:1; }
+  .updatebar b { color:var(--cian); font-size:12px; }
+  .search { margin:10px 14px 0; border:1px solid #4a4a70; border-radius:14px;
+    padding:10px 14px; color:var(--apagado); font-size:13px; }
+  .chips { display:flex; gap:6px; padding:8px 14px 10px; overflow:hidden; }
+  .chip { font-family:'DejaVu Sans Mono', monospace; font-size:11px; color:var(--cian);
+    background:var(--panel); border-radius:10px; padding:5px 9px; white-space:nowrap; }
+  .chip.on { background:var(--cian); color:var(--fondo); }
+  .apps { display:grid; grid-template-columns:repeat(4,1fr); gap:12px 6px;
+    padding:0 14px; flex:1; align-content:start; overflow:hidden; }
+  .tile { background:var(--panel); border-radius:14px; padding:8px 4px; text-align:center; }
+  .tile .ic { width:42px; height:42px; border-radius:10px; margin:0 auto;
+    display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:bold; }
+  .tile p { margin:5px 0 0; font-size:10px; color:var(--texto); white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis; }
+  .divider { height:1px; background:var(--panel); }
+  .dock { display:flex; justify-content:space-evenly; padding:8px; }
+  .dockitem { width:76px; background:var(--panel); border-radius:14px; padding:7px 0;
+    display:flex; flex-direction:column; align-items:center; gap:3px; }
+  .dockitem svg { width:22px; height:22px; stroke:var(--cian); fill:none; stroke-width:1.7; }
+  .dockitem span { color:var(--apagado); font-size:9px; font-family:'DejaVu Sans Mono', monospace; }
+  /* ---------- dialogos ---------- */
+  .scrim { position:absolute; inset:0; background:rgba(0,0,0,.62); }
+  .dialog { position:absolute; left:28px; right:28px; top:210px; background:var(--fondo);
+    border-radius:24px; padding:20px; color:var(--texto); }
+  .dialog h3 { margin:0 0 12px; color:var(--cian); font-size:18px;
+    font-family:'DejaVu Sans Mono', monospace; }
+  .dialog p { margin:0 0 8px; font-size:12px; line-height:1.45; }
+  .prog { height:6px; border-radius:3px; background:#33335a; overflow:hidden; margin-top:10px; }
+  .prog i { display:block; height:100%; width:62%; background:var(--cian); }
+  .pct { color:var(--apagado); font-size:11px; margin-top:5px; }
+  .actions { display:flex; justify-content:flex-end; gap:16px; margin-top:16px; font-size:12px; }
+  .actions .ok { color:var(--cian); font-weight:bold; }
+  .actions .no { color:var(--apagado); }
+  /* ---------- terminal ---------- */
+  .term { background:#0b0b16; padding:12px; flex:1; display:flex; flex-direction:column; gap:8px; }
+  .termhead { display:flex; align-items:center; gap:8px; }
+  .termhead h2 { margin:0; color:var(--cian); font-size:16px; flex:1;
+    font-family:'DejaVu Sans Mono', monospace; }
+  .termhead small { color:var(--apagado); font-size:10px; font-family:'DejaVu Sans Mono', monospace; }
+  .lines { flex:1; font-family:'DejaVu Sans Mono', monospace; font-size:12px;
+    line-height:1.65; color:#e8f3ee; white-space:pre-wrap; }
+  .lines .cmd { color:var(--magenta); }
+  .quick { display:flex; gap:6px; }
+  .quick span { color:var(--cian); background:var(--fondo); border-radius:8px;
+    padding:6px 8px; font-size:11px; font-family:'DejaVu Sans Mono', monospace; }
+  .terminput { display:flex; gap:8px; align-items:center; }
+  .terminput .field { flex:1; border:1px solid #4a4a70; border-radius:10px; padding:12px;
+    color:var(--apagado); font-size:13px; font-family:'DejaVu Sans Mono', monospace; }
+  .terminput .go { width:46px; height:44px; background:var(--cian); border-radius:10px;
+    display:flex; align-items:center; justify-content:center; color:#0b0b16; font-size:18px; }
+  /* ---------- asistente ---------- */
+  .chat { background:var(--tuxbg); flex:1; display:flex; flex-direction:column; color:var(--tuxtxt); }
+  .chatface { height:220px; position:relative; display:flex; align-items:center; justify-content:center; }
+  .chaticons { position:absolute; top:6px; right:10px; display:flex; gap:18px; color:var(--tuxmuted); font-size:15px; }
+  .msgs { flex:1; padding:8px 16px; display:flex; flex-direction:column; gap:8px; }
+  .bubble { border-radius:16px; padding:12px; font-size:15px; line-height:1.35; width:92%; }
+  .bubble.them { background:var(--tuxsurf); }
+  .bubble.me { background:#123f36; }
+  .chatstatus { text-align:center; color:var(--tuxmuted); font-size:12px; padding-bottom:6px; }
+  .chathr { height:1px; background:#16232a; }
+  .chatinput { display:flex; align-items:center; gap:8px; padding:12px; }
+  .chatinput .field { flex:1; border:1px solid #4a4a70; border-radius:16px; padding:14px;
+    color:var(--tuxmuted); font-size:14px; }
+  .round { width:52px; height:52px; border-radius:14px; display:flex; align-items:center;
+    justify-content:center; font-size:20px; }
+  .round.mic { background:var(--tuxsurf); color:var(--mint); }
+  .round.send { background:var(--mint); color:var(--tuxbg); }
+  /* ---------- ajustes ---------- */
+  .sheet { background:var(--tuxbg); flex:1; color:var(--tuxtxt); padding:20px; overflow:hidden; }
+  .grab { width:34px; height:4px; border-radius:2px; background:#39464a; margin:0 auto 16px; }
+  .sheet h3 { margin:0; font-size:20px; }
+  .sheet .sub { color:var(--tuxmuted); font-size:12px; margin:4px 0 14px; }
+  .row { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid #16232a; }
+  .row p { margin:0; flex:1; font-size:14px; }
+  .row small { display:block; color:var(--tuxmuted); font-size:11px; margin-top:2px; }
+  .sw { width:44px; height:24px; border-radius:12px; background:#2b3a3f; position:relative; flex:none; }
+  .sw i { position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:9px; background:#8ba6a1; }
+  .sw.on { background:var(--mint); }
+  .sw.on i { left:23px; background:#05201a; }
+  .codebox { background:var(--tuxsurf); border-radius:14px; padding:14px; margin:12px 0;
+    display:flex; align-items:center; gap:12px; }
+  .codebox .big { font-family:'DejaVu Sans Mono', monospace; font-size:28px; letter-spacing:8px; color:var(--mint); }
+  .codebox small { color:var(--tuxmuted); font-size:11px; }
+  .label { color:var(--tuxmuted); font-size:11px; text-transform:uppercase; letter-spacing:.6px; margin-top:6px; }
+</style>
+</head>
+<body>
+<div class="grid">
+
+<!-- 1. PORTADA -->
+<div class="phone" id="portada">
+  <div class="statusbar"><span>9:41</span><div class="statbar"><span>4G</span><span>◔</span><span>78%</span></div></div>
+  <div class="header">
+    <div class="hrow">
+      <div style="flex:1">
+        <div class="clock">09:41</div>
+        <div class="date">Jueves 28 diciembre</div>
+      </div>
+      <div class="facebox">
+        <svg width="58" height="58" viewBox="0 0 100 100">
+          <ellipse cx="50" cy="56" rx="34" ry="38" fill="#0d0d1c" stroke="#00d9ff" stroke-width="2"/>
+          <ellipse cx="50" cy="64" rx="22" ry="26" fill="#e8e8ff"/>
+          <circle cx="40" cy="44" r="7" fill="#e8e8ff"/><circle cx="40" cy="45" r="3.4" fill="#1a1a2e"/>
+          <circle cx="62" cy="44" r="7" fill="#e8e8ff"/><circle cx="62" cy="45" r="3.4" fill="#1a1a2e"/>
+          <path d="M50 50 L44 60 L56 60 Z" fill="#ffb300"/>
+          <path d="M42 72 Q50 80 58 72" stroke="#1a1a2e" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <ellipse cx="36" cy="87" rx="9" ry="5" fill="#ffb300"/>
+          <ellipse cx="64" cy="87" rx="9" ry="5" fill="#ffb300"/>
+        </svg>
+        <div class="mood">feliz de verte</div>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>RAM</b><span>2412/3736 MB</span></div>
+      <div class="stat"><b>CPU</b><span>0.84 · 8 núcleos</span></div>
+      <div class="stat"><b>BAT</b><span>78% ⚡</span></div>
+    </div>
+  </div>
+  <div class="search">Buscar apps</div>
+  <div class="chips"><span class="chip on">Todas</span><span class="chip">Social</span><span class="chip">Trabajo</span><span class="chip">Juegos</span><span class="chip">Multimedia</span><span class="chip">Sistema</span></div>
+  <div class="apps">
+    <div class="tile"><div class="ic" style="background:#25d366;color:#fff">✆</div><p>WhatsApp</p></div>
+    <div class="tile"><div class="ic" style="background:#229ed9;color:#fff">✈</div><p>Telegram</p></div>
+    <div class="tile"><div class="ic" style="background:#e1306c;color:#fff">◎</div><p>Instagram</p></div>
+    <div class="tile"><div class="ic" style="background:#ff0000;color:#fff">▶</div><p>YouTube</p></div>
+    <div class="tile"><div class="ic" style="background:#0f9d58;color:#fff">✉</div><p>Gmail</p></div>
+    <div class="tile"><div class="ic" style="background:#ffc107;color:#333">▤</div><p>Notas</p></div>
+    <div class="tile"><div class="ic" style="background:#00a8e8;color:#fff">✓</div><p>Tareas</p></div>
+    <div class="tile"><div class="ic" style="background:#3f51b5;color:#fff">▣</div><p>Drive</p></div>
+    <div class="tile"><div class="ic" style="background:#1db954;color:#fff">♪</div><p>Spotify</p></div>
+    <div class="tile"><div class="ic" style="background:#e50914;color:#fff">N</div><p>Netflix</p></div>
+    <div class="tile"><div class="ic" style="background:#ff5722;color:#fff">▶</div><p>VLC</p></div>
+    <div class="tile"><div class="ic" style="background:#8e24aa;color:#fff">◉</div><p>Twitch</p></div>
+    <div class="tile"><div class="ic" style="background:#3ddc84;color:#0b0b16">›_</div><p>Termux</p></div>
+    <div class="tile"><div class="ic" style="background:#5f6368;color:#fff">⚙</div><p>Ajustes</p></div>
+    <div class="tile"><div class="ic" style="background:#0f9d58;color:#fff">✆</div><p>Teléfono</p></div>
+    <div class="tile"><div class="ic" style="background:#2196f3;color:#fff">#</div><p>Calculadora</p></div>
+  </div>
+  <div class="divider"></div>
+  <div class="dock">
+    <div class="dockitem"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg><span>Tux</span></div>
+    <div class="dockitem"><svg viewBox="0 0 24 24"><path d="M5 6l6 6-6 6"/><path d="M13 18h6"/></svg><span>Terminal</span></div>
+    <div class="dockitem"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Navegador</span></div>
+    <div class="dockitem"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/></svg><span>Sistema</span></div>
+  </div>
+</div>
+
+<!-- 2. APPS CON BUSQUEDA Y AVISO -->
+<div class="phone" id="apps">
+  <div class="statusbar"><span>9:42</span><div class="statbar"><span>4G</span><span>◔</span><span>78%</span></div></div>
+  <div class="header">
+    <div class="hrow">
+      <div style="flex:1">
+        <div class="clock">09:42</div>
+        <div class="date">Jueves 28 diciembre</div>
+      </div>
+      <div class="facebox">
+        <svg width="58" height="58" viewBox="0 0 100 100">
+          <ellipse cx="50" cy="56" rx="34" ry="38" fill="#0d0d1c" stroke="#00d9ff" stroke-width="2"/>
+          <ellipse cx="50" cy="64" rx="22" ry="26" fill="#e8e8ff"/>
+          <circle cx="40" cy="44" r="7" fill="#e8e8ff"/><circle cx="40" cy="45" r="3.4" fill="#1a1a2e"/>
+          <circle cx="62" cy="44" r="7" fill="#e8e8ff"/><circle cx="62" cy="45" r="3.4" fill="#1a1a2e"/>
+          <path d="M50 50 L44 60 L56 60 Z" fill="#ffb300"/>
+          <path d="M42 72 Q50 80 58 72" stroke="#1a1a2e" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <ellipse cx="36" cy="87" rx="9" ry="5" fill="#ffb300"/><ellipse cx="64" cy="87" rx="9" ry="5" fill="#ffb300"/>
+        </svg>
+        <div class="mood">feliz de verte</div>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>RAM</b><span>2412/3736 MB</span></div>
+      <div class="stat"><b>CPU</b><span>0.84 · 8 núcleos</span></div>
+      <div class="stat"><b>BAT</b><span>78% ⚡</span></div>
+    </div>
+    <div class="updatebar"><p>Actualización v0.7.0 disponible</p><b>Instalar</b></div>
+  </div>
+  <div class="search" style="color:#e8e8ff">term<span style="color:#00d9ff">|</span></div>
+  <div class="chips"><span class="chip">Todas</span><span class="chip">Social</span><span class="chip on">Trabajo</span><span class="chip">Juegos</span><span class="chip">Multimedia</span><span class="chip">Sistema</span></div>
+  <div class="apps">
+    <div class="tile"><div class="ic" style="background:#3ddc84;color:#0b0b16">›_</div><p>Termux</p></div>
+    <div class="tile"><div class="ic" style="background:#3f51b5;color:#fff">⌨</div><p>Termux:API</p></div>
+    <div class="tile"><div class="ic" style="background:#24292e;color:#fff">◧</div><p>Termux:Widget</p></div>
+  </div>
+  <div class="divider" style="margin-top:auto"></div>
+  <div class="dock">
+    <div class="dockitem"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg><span>Tux</span></div>
+    <div class="dockitem"><svg viewBox="0 0 24 24"><path d="M5 6l6 6-6 6"/><path d="M13 18h6"/></svg><span>Terminal</span></div>
+    <div class="dockitem"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Navegador</span></div>
+    <div class="dockitem"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/></svg><span>Sistema</span></div>
+  </div>
+</div>
+
+<!-- 3. DIALOGO DE ACTUALIZACION -->
+<div class="phone" id="actualizacion">
+  <div class="statusbar"><span>9:43</span><div class="statbar"><span>4G</span><span>◔</span><span>78%</span></div></div>
+  <div class="header">
+    <div class="hrow">
+      <div style="flex:1">
+        <div class="clock">09:43</div>
+        <div class="date">Jueves 28 diciembre</div>
+      </div>
+      <div class="facebox">
+        <svg width="58" height="58" viewBox="0 0 100 100">
+          <ellipse cx="50" cy="56" rx="34" ry="38" fill="#0d0d1c" stroke="#00d9ff" stroke-width="2"/>
+          <ellipse cx="50" cy="64" rx="22" ry="26" fill="#e8e8ff"/>
+          <circle cx="40" cy="44" r="7" fill="#e8e8ff"/><circle cx="40" cy="45" r="3.4" fill="#1a1a2e"/>
+          <circle cx="62" cy="44" r="7" fill="#e8e8ff"/><circle cx="62" cy="45" r="3.4" fill="#1a1a2e"/>
+          <path d="M50 50 L44 60 L56 60 Z" fill="#ffb300"/>
+          <path d="M42 72 Q50 80 58 72" stroke="#1a1a2e" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <ellipse cx="36" cy="87" rx="9" ry="5" fill="#ffb300"/><ellipse cx="64" cy="87" rx="9" ry="5" fill="#ffb300"/>
+        </svg>
+        <div class="mood">feliz de verte</div>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>RAM</b><span>2412/3736 MB</span></div>
+      <div class="stat"><b>CPU</b><span>0.84 · 8 núcleos</span></div>
+      <div class="stat"><b>BAT</b><span>78% ⚡</span></div>
+    </div>
+    <div class="updatebar"><p>Actualización v0.7.0 disponible</p><b>Instalar</b></div>
+  </div>
+  <div class="search">Buscar apps</div>
+  <div class="chips"><span class="chip on">Todas</span><span class="chip">Social</span><span class="chip">Trabajo</span><span class="chip">Juegos</span></div>
+  <div class="apps">
+    <div class="tile"><div class="ic" style="background:#25d366;color:#fff">✆</div><p>WhatsApp</p></div>
+    <div class="tile"><div class="ic" style="background:#229ed9;color:#fff">✈</div><p>Telegram</p></div>
+    <div class="tile"><div class="ic" style="background:#ff0000;color:#fff">▶</div><p>YouTube</p></div>
+    <div class="tile"><div class="ic" style="background:#0f9d58;color:#fff">✉</div><p>Gmail</p></div>
+  </div>
+  <div class="scrim"></div>
+  <div class="dialog">
+    <h3>Tux v0.7.0</h3>
+    <p>APK firmado con el modelo Qwen3 1.7B dentro.</p>
+    <p>Nuevo: lanzador propio, terminal con historial, estados de Tux y actualizaciones desde GitHub.</p>
+    <div class="prog"><i></i></div>
+    <div class="pct">62%</div>
+    <div class="actions"><span class="no">Ver en GitHub</span><span class="ok">Descargando…</span></div>
+  </div>
+</div>
+
+<!-- 4. TERMINAL -->
+<div class="phone" id="terminal">
+  <div class="statusbar"><span>9:44</span><div class="statbar"><span>4G</span><span>◔</span><span>77%</span></div></div>
+  <div class="term">
+    <div class="termhead"><span style="color:#00d9ff;font-size:20px">←</span><h2>Terminal de Tux</h2><small>sin root: solo la app</small></div>
+    <div class="lines"><span class="cmd">$ uname -a</span>
+Linux localhost 4.14.186-perf-gbbc #1 SMP PREEMPT aarch64 Toybox
+<span class="cmd">$ getprop ro.product.model</span>
+M1908C3JGG
+<span class="cmd">$ df -h</span>
+Filesystem      Size  Used Avail Use%
+/data           50.4G  41.2G  9.2G  82%
+<span class="cmd">$ ls</span>
+cache  code_cache  files  no_backup
+<span class="cmd">$ </span></div>
+    <div class="quick"><span>ls</span><span>uname -a</span><span>df -h</span><span>getprop ro.product.model</span></div>
+    <div class="terminput"><div class="field">comando</div><div class="go">▶</div></div>
+  </div>
+</div>
+
+<!-- 5. ASISTENTE -->
+<div class="phone" id="asistente">
+  <div class="statusbar" style="background:#06090c;color:#8ba6a1"><span>9:45</span><div class="statbar"><span>4G</span><span>◔</span><span>77%</span></div></div>
+  <div class="chat">
+    <div class="chatface">
+      <div class="chaticons"><span>⟳</span><span>⚙</span></div>
+      <svg width="200" height="200" viewBox="0 0 100 100">
+        <ellipse cx="50" cy="56" rx="34" ry="38" fill="#0d0d1c" stroke="#7de2c3" stroke-width="1.6"/>
+        <ellipse cx="50" cy="64" rx="22" ry="26" fill="#e8f3ee"/>
+        <circle cx="40" cy="44" r="7" fill="#e8f3ee"/><circle cx="40" cy="45" r="3.4" fill="#06090c"/>
+        <circle cx="62" cy="44" r="7" fill="#e8f3ee"/><circle cx="62" cy="45" r="3.4" fill="#06090c"/>
+        <path d="M50 50 L44 60 L56 60 Z" fill="#ffb300"/>
+        <path d="M42 72 Q50 80 58 72" stroke="#06090c" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <ellipse cx="36" cy="87" rx="9" ry="5" fill="#ffb300"/><ellipse cx="64" cy="87" rx="9" ry="5" fill="#ffb300"/>
+      </svg>
+      <div class="chatstatus" style="position:absolute;bottom:6px">modelo local listo</div>
+    </div>
+    <div class="chathr"></div>
+    <div class="msgs">
+      <div class="bubble me">Abre WhatsApp y escribe a mamá que llego a las 9.</div>
+      <div class="bubble them">Abro WhatsApp. Busco a mamá y escribo el mensaje. El texto está listo para enviar.</div>
+      <div class="bubble me" style="opacity:.6">Busca el tiempo de mañana</div>
+    </div>
+    <div class="chathr"></div>
+    <div class="chatinput"><div class="field">Escribe o dicta…</div><div class="round mic">🎙</div><div class="round send">➤</div></div>
+  </div>
+</div>
+
+<!-- 6. AJUSTES -->
+<div class="phone" id="ajustes">
+  <div class="statusbar" style="background:#06090c;color:#8ba6a1"><span>9:46</span><div class="statbar"><span>4G</span><span>◔</span><span>77%</span></div></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <h3>Ajustes</h3>
+    <div class="sub">Servidor, voz y control del teléfono</div>
+    <div class="row"><p>Servidor en este teléfono<small>http://192.168.1.42:8765</small></p><div class="sw on"><i></i></div></div>
+    <div class="row"><p>Abrir al internet cuando haya<small>Pide el puerto al router (UPnP)</small></p><div class="sw on"><i></i></div></div>
+    <div class="row"><p>Accesibilidad<small>Tux: control del teléfono</small></p><span style="color:#7de2c3;font-size:12px">Activo</span></div>
+    <div class="row"><p>Hablar con tu voz<small>Tu tono y tu timbre</small></p><div class="sw on"><i></i></div></div>
+    <div class="label">Vincular otro dispositivo</div>
+    <div class="codebox"><div class="big">492 871</div><small>vale 2 min</small></div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

@@ -12,7 +12,6 @@ import com.suhel.llamabro.ModelSource
 import com.suhel.llamabro.chat.Message
 import com.suhel.llamabro.conversation.Conversation
 import com.suhel.llamabro.conversation
-import com.suhel.llamabro.hub.LlamaBroHub
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,15 +37,11 @@ sealed interface BrainState {
 class Brain(private val ctx: Context) {
 
     companion object {
-        /** Qwen3 1.7B in Q4: the best tool caller that fits a 4 GB phone. */
-        const val DEFAULT_MODEL = "unsloth/Qwen3-1.7B-GGUF:Q4_K_M"
-
-        /** The file that the build puts inside the APK, when it is there. */
+        /** The file that the build can put inside the APK, when the build asks for it. */
         private const val MODELO_ASSET = "Qwen3-1.7B-Q4_K_M.gguf"
     }
 
     private val llama: LlamaBro by lazy { LlamaBro.create(ctx) }
-    private val hub: LlamaBroHub by lazy { LlamaBroHub.create(ctx) }
     private val mutex = Mutex()
 
     private var model: Model? = null
@@ -57,13 +52,20 @@ class Brain(private val ctx: Context) {
 
     val isReady: Boolean get() = chat != null
 
-    suspend fun load(modelRef: String = DEFAULT_MODEL) = mutex.withLock {
+    suspend fun load() = mutex.withLock {
         if (chat != null) return@withLock
         _state.value = BrainState.Loading("Buscando el modelo…")
         try {
-            val local = modeloEmpaquetado()
+            // The user's own GGUF wins. The APK only carries a model on request.
+            val local = ModelStore.actual(ctx)?.absolutePath ?: modeloEmpaquetado()
+            if (local == null) {
+                _state.value = BrainState.Failed(
+                    "No hay modelo. Abre Ajustes → Modelo local y elige tu archivo GGUF.",
+                )
+                return@withLock
+            }
             val loaded = llama.loadModel(
-                source = if (local != null) ModelSource.file(local) else hub.model(modelRef),
+                source = ModelSource.file(local),
                 onProgress = { progress ->
                     _state.value = BrainState.Loading(
                         when (progress) {
@@ -158,6 +160,14 @@ class Brain(private val ctx: Context) {
             val fromHistory = (conversation.messages.value.lastOrNull() as? Message.Assistant)?.content
             (fromReply ?: fromHistory ?: "").trim()
         }
+    }
+
+    /** Drops the loaded model, so the next load() can pick a new file. */
+    suspend fun recargar() = mutex.withLock {
+        model?.close()
+        model = null
+        chat = null
+        _state.value = BrainState.Idle
     }
 
     fun close() {

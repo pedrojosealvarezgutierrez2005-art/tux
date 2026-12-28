@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tux.assistant.tools.Shell
 import com.tux.assistant.ui.TuxTheme
 import kotlinx.coroutines.launch
 
@@ -59,13 +59,14 @@ class TerminalActivity : ComponentActivity() {
 }
 
 /**
- * A small terminal. It runs commands inside the app, or with root/Shizuku when
- * the phone has them; the bridge with Termux is a pending task.
+ * The terminal of Tux. Its commands live inside the app, so the phone needs no
+ * Termux, no Termux:API and no proot; root and Shizuku are optional extras.
  */
 @Composable
 private fun TerminalScreen(onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val env = remember { TerminalEnv(context) }
     val lines = remember { mutableStateListOf<String>() }
     val listState = rememberLazyListState()
     var input by remember { mutableStateOf("") }
@@ -81,8 +82,11 @@ private fun TerminalScreen(onClose: () -> Unit) {
         history = (history + clean).distinct().takeLast(60)
         saveHistory(context, history)
         scope.launch {
-            val output = runCatching { Shell.run(clean) }.getOrElse { t -> "Error: ${t.message}" }
-            lines.add(output.ifBlank { "(sin salida)" })
+            val output = runCatching { env.ejecutar(clean) }.getOrElse { t -> Salida.Texto("Error: ${t.message}") }
+            when (output) {
+                is Salida.Limpiar -> lines.clear()
+                is Salida.Texto -> if (output.texto.isNotBlank()) lines.add(output.texto)
+            }
             running = false
         }
     }
@@ -111,7 +115,7 @@ private fun TerminalScreen(onClose: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             Text(
-                "sin root: solo la app",
+                "todo dentro de la app",
                 color = Color(0xFF9AA0C3),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 10.sp,
@@ -126,8 +130,8 @@ private fun TerminalScreen(onClose: () -> Unit) {
             if (lines.isEmpty()) {
                 item {
                     Text(
-                        "Escribe un comando y pulsa Intro. Sin root o Shizuku solo ves los archivos de la app.\n" +
-                            "Prueba: ls, uname -a, df -h, getprop ro.product.model",
+                        "Escribe un comando y pulsa Intro. Los comandos vienen dentro de Tux: no hace falta instalar Termux.\n" +
+                            "Prueba: help, ls -l, df -h, free, termux-battery-status, pm list packages -3",
                         color = Color(0xFF9AA0C3),
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.sp,
@@ -150,7 +154,7 @@ private fun TerminalScreen(onClose: () -> Unit) {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("ls", "uname -a", "df -h", "getprop ro.product.model").forEach { quick ->
+            listOf("help", "ls -l", "df -h", "free", "clear").forEach { quick ->
                 Text(
                     quick,
                     color = Color(0xFF00D9FF),
@@ -158,6 +162,7 @@ private fun TerminalScreen(onClose: () -> Unit) {
                     fontSize = 11.sp,
                     modifier = Modifier
                         .background(Color(0xFF1A1A2E), RoundedCornerShape(8.dp))
+                        .clickable { ejecutar(quick) }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 )
             }

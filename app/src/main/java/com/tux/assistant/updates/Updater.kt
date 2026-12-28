@@ -20,6 +20,8 @@ object Updater {
 
     private const val API =
         "https://api.github.com/repos/pedrojosealvarezgutierrez2005-art/tux/releases/latest"
+    private const val API_LISTA =
+        "https://api.github.com/repos/pedrojosealvarezgutierrez2005-art/tux/releases?per_page=20"
 
     data class Release(val tag: String, val notes: String, val apkUrl: String?)
 
@@ -51,6 +53,45 @@ object Updater {
                     }
                 }
                 Release(tag, notes, apk)
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * The newest release older than this build, so the user can go back when a
+     * new version does not work on the phone.
+     */
+    suspend fun anterior(): Release? = withContext(Dispatchers.IO) {
+        runCatching {
+            val connection = (URL(API_LISTA).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "Tux-Android")
+            }
+            try {
+                if (connection.responseCode != 200) return@runCatching null
+                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                val list = org.json.JSONArray(body)
+                for (index in 0 until list.length()) {
+                    val json = list.getJSONObject(index)
+                    val tag = json.optString("tag_name")
+                    if (compare(tag, BuildConfig.VERSION_NAME) >= 0) continue
+                    val assets = json.optJSONArray("assets") ?: continue
+                    for (assetIndex in 0 until assets.length()) {
+                        val asset = assets.getJSONObject(assetIndex)
+                        if (asset.optString("name").endsWith(".apk")) {
+                            return@runCatching Release(
+                                tag,
+                                json.optString("body"),
+                                asset.optString("browser_download_url"),
+                            )
+                        }
+                    }
+                }
+                null
             } finally {
                 connection.disconnect()
             }

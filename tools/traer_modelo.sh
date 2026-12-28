@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Downloads the model that goes inside the APK. Put it in model/ before building.
+# Optional: downloads a GGUF into model/ for a test build that carries it:
+#   gradle :app:assembleRelease -Ptux.incluirModelo=true
+# The normal APK does not need this file: the user picks the model in the app.
 set -euo pipefail
 
 dir="$(cd "$(dirname "$0")/.." && pwd)/model"

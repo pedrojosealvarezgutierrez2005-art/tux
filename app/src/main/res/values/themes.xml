@@ -5,4 +5,10 @@
         <item name="android:navigationBarColor">#06090C</item>
         <item name="android:windowBackground">#06090C</item>
     </style>
+
+    <style name="Theme.Tux.Lock" parent="Theme.Tux">
+        <item name="android:windowBackground">#1A1A2E</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowFullscreen">false</item>
+    </style>
 </resources>

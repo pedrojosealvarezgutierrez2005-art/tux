@@ -14,8 +14,8 @@ android {
         applicationId = "com.tux.assistant"
         minSdk = 29
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.7.0"
+        versionCode = 8
+        versionName = "0.8.0"
         ndk {
             // The llama.cpp runtime of the model SDK ships arm64 only.
             abiFilters += listOf("arm64-v8a")
@@ -27,12 +27,16 @@ android {
         buildConfig = true
     }
 
-    // The model can travel inside the APK. Put the GGUF in `model/` before the
-    // build and the app uses it without downloading anything. Without the file,
-    // the app downloads the model on first run as before.
+    // The APK carries the engine only: the model is a file the user brings in
+    // Ajustes → Modelo local. A test build can still carry it, with
+    //   gradle :app:assembleRelease -Ptux.incluirModelo=true
+    // and the GGUF in `model/`.
     val modeloLocal = rootProject.file("model/Qwen3-1.7B-Q4_K_M.gguf")
+    val incluirModelo =
+        (project.findProperty("tux.incluirModelo") as? String)?.toBoolean() == true
+    val modeloEmpaquetado = incluirModelo && modeloLocal.exists()
     defaultConfig {
-        buildConfigField("boolean", "MODELO_EMPAQUETADO", modeloLocal.exists().toString())
+        buildConfigField("boolean", "MODELO_EMPAQUETADO", modeloEmpaquetado.toString())
     }
 
     androidResources {
@@ -42,7 +46,7 @@ android {
 
     sourceSets {
         getByName("main") {
-            assets.srcDir(rootProject.file("model"))
+            if (modeloEmpaquetado) assets.srcDir(rootProject.file("model"))
         }
     }
 

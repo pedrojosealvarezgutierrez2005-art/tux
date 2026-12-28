@@ -50,6 +50,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,14 +62,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tux.assistant.BuildConfig
 import com.tux.assistant.Msg
 import com.tux.assistant.TuxViewModel
 import com.tux.assistant.core.BrainState
+import com.tux.assistant.core.ModelStore
+import com.tux.assistant.lock.Guardia
+import com.tux.assistant.updates.Updater
 import com.tux.assistant.license.Licencia
 import com.tux.assistant.server.ServerService
 import com.tux.assistant.server.TuxServer
 import com.tux.assistant.tools.AccessibilityBridge
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -248,6 +254,7 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
     var seconds by remember { mutableStateOf(0L) }
     var refresh by remember { mutableStateOf(0) }
     var textoLicencia by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     val devices = remember(refresh) { vm.pairing.devices() }
     val samples = remember(refresh, vm.voiceRevision) { vm.voiceProfile.samples() }
     val grabadas = remember(refresh, vm.voiceRevision) { vm.voiceProfile.recordedPrompts() }
@@ -281,19 +288,88 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
         Text("Ajustes de Tux", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TuxText)
 
         Section("Modelo local") {
+            var falloModelo by remember { mutableStateOf<String?>(null) }
+            var copiando by remember { mutableStateOf(false) }
+            val modelo = remember(refresh, brainState) { ModelStore.actual(context) }
+            val elegir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) {
+                    copiando = true
+                    falloModelo = null
+                    vm.importarModelo(uri, nombreDe(context, uri)) { fallo ->
+                        falloModelo = fallo
+                        copiando = false
+                        refresh++
+                    }
+                }
+            }
+
             Text(
                 text = when (val state = brainState) {
-                    is BrainState.Ready -> "Qwen3 1.7B listo, en la CPU."
+                    is BrainState.Ready -> "El modelo está cargado en la CPU."
                     is BrainState.Loading -> state.message
-                    is BrainState.Failed -> "Error: ${state.message}"
+                    is BrainState.Failed -> state.message
                     BrainState.Idle -> "Sin cargar."
                 },
                 color = TuxMuted,
                 fontSize = 13.sp,
             )
-            if (brainState !is BrainState.Ready) {
-                Button(onClick = { vm.loadModel() }) { Text("Cargar modelo") }
+            if (modelo != null) {
+                Text(ModelStore.describe(modelo), color = TuxMint, fontSize = 12.sp)
+            } else {
+                Text(
+                    "El APK trae el motor, no la IA. Descarga un modelo GGUF en tu teléfono y elígelo aquí.",
+                    color = TuxMuted,
+                    fontSize = 12.sp,
+                )
             }
+            falloModelo?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { elegir.launch(arrayOf("*/*")) }, enabled = !copiando) {
+                    Text(if (copiando) "Copiando…" else "Elegir archivo GGUF")
+                }
+                if (modelo != null && brainState !is BrainState.Ready) {
+                    OutlinedButton(onClick = { vm.recargarModelo() }) { Text("Cargar modelo") }
+                }
+            }
+            Text(
+                "Tux copia el archivo a su almacenamiento y no toca el original. Después funciona sin internet.",
+                color = TuxMuted,
+                fontSize = 11.sp,
+            )
+        }
+
+        Section("Actualizaciones") {
+            var bajando by remember { mutableStateOf(false) }
+            var aviso by remember { mutableStateOf<String?>(null) }
+            Text("Versión instalada: ${BuildConfig.VERSION_NAME}", color = TuxMuted, fontSize = 13.sp)
+            OutlinedButton(
+                enabled = !bajando,
+                onClick = {
+                    aviso = null
+                    bajando = true
+                    scope.launch {
+                        val anterior = Updater.anterior()
+                        val url = anterior?.apkUrl
+                        if (url == null) {
+                            aviso = "No encontré una versión anterior publicada."
+                        } else {
+                            runCatching {
+                                val archivo = Updater.descargar(context, url) { }
+                                Updater.instalar(context, archivo)
+                            }.onFailure { t ->
+                                aviso = "No pude descargar: ${t.message ?: "error"}. Abre la página de la versión."
+                            }
+                        }
+                        bajando = false
+                    }
+                },
+            ) { Text(if (bajando) "Buscando…" else "Volver a la versión anterior") }
+            aviso?.let { Text(it, color = TuxMuted, fontSize = 12.sp) }
+            Text(
+                "Si una versión nueva falla en el teléfono, vuelve a la anterior desde aquí.",
+                color = TuxMuted,
+                fontSize = 11.sp,
+            )
         }
 
         Section("Servidor en este teléfono") {
@@ -479,9 +555,68 @@ private fun SettingsContent(vm: TuxViewModel, serverRunning: Boolean, onClose: (
             }) { Text("Quitar ahorro de batería") }
         }
 
+        Section("Pantalla de bloqueo y servicio") {
+            var servicio by remember { mutableStateOf(Guardia.activo(context)) }
+            var bloqueo by remember { mutableStateOf(Guardia.bloqueo(context)) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = servicio,
+                    onCheckedChange = {
+                        servicio = it
+                        Guardia.guardar(context, activo = it, bloqueo = bloqueo)
+                    },
+                )
+                Text("  Mantener Tux en marcha", color = TuxText, fontSize = 14.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = bloqueo,
+                    onCheckedChange = { on ->
+                        bloqueo = on
+                        if (on && !Settings.canDrawOverlays(context)) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:" + context.packageName),
+                                    ),
+                                )
+                            }
+                        }
+                        Guardia.guardar(context, activo = servicio || on, bloqueo = on)
+                        if (servicio || on) servicio = true
+                    },
+                )
+                Text("  Pantalla de bloqueo de Tux", color = TuxText, fontSize = 14.sp)
+            }
+            Text(
+                "El candado de Tux se pinta encima del candado de Android: hora, cara y dos atajos. " +
+                    "El PIN del sistema sigue igual. Pide el permiso de dibujar sobre otras apps.",
+                color = TuxMuted,
+                fontSize = 12.sp,
+            )
+            OutlinedButton(onClick = {
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:" + context.packageName),
+                        ),
+                    )
+                }
+            }) { Text("Permiso para dibujar encima") }
+        }
+
         TextButton(onClick = onClose) { Text("Cerrar", color = TuxMuted) }
     }
 }
+
+/** Name of a picked file, to keep it when it is copied. */
+private fun nombreDe(context: Context, uri: Uri): String? =
+    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+        val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+        if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+    }
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {

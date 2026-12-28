@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tux.assistant.core.BrainState
+import com.tux.assistant.core.ModelStore
 import com.tux.assistant.launcher.TuxMood
 import com.tux.assistant.voice.Listener
 import com.tux.assistant.voice.Speaker
@@ -131,6 +132,31 @@ class TuxViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadModel() {
         viewModelScope.launch { brain.load() }
+    }
+
+    /** Copies the GGUF the user picked and loads it. Calls [onDone] with the error, if any. */
+    fun importarModelo(uri: android.net.Uri, nombre: String?, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val fallo = try {
+                ModelStore.importar(getApplication(), uri, nombre)
+                null
+            } catch (t: Throwable) {
+                t.message ?: "No pude copiar el modelo."
+            }
+            if (fallo == null) {
+                brain.recargar()
+                brain.load()
+            }
+            onDone(fallo)
+        }
+    }
+
+    /** Loads the model again from the file it already has. */
+    fun recargarModelo() {
+        viewModelScope.launch {
+            brain.recargar()
+            brain.load()
+        }
     }
 
     fun speak(text: String) = speaker.speak(text)
