@@ -141,8 +141,28 @@ La clave privada está en `keys/licencias_privada.pem` y **no se sube** al repos
 6. **Acceso desde otra red con datos móviles.** Ya está por UPnP y se abre solo con Wi-Fi e
    internet. Sin router con UPnP, o con datos móviles, hace falta un túnel. El acceso es HTTP:
    el token puede viajar sin cifrar, úsalo con gente de confianza.
-7. **Pruebas en dispositivos reales.** El SDK de inferencia solo está verificado por su autor en
-   un OnePlus 13; por eso Tux fuerza la CPU. Hay que probar en el Redmi M1908C3JGG.
+7. **Pruebas en dispositivos reales.** El SDK de inferencia solo está verificado por su autor
+   en un OnePlus 13; por eso Tux fuerza la CPU. Hay que probar en el Redmi M1908C3JGG.
+8. **HTTPS en el servidor.** Hoy el token viaja en claro. Falta un certificado propio que se
+   genere en el primer arranque.
+9. **Herramientas sin recompilar.** `tools/ToolRegistry.kt` está en Kotlin fijo; falta que
+   lea una lista de herramientas de un JSON.
+
+## Revisión del código
+
+Una revisión externa (diciembre de 2026) aprobó la estructura y dejó cuatro fallos pequeños.
+El detalle, con archivo y línea, está en [docs/auditoria.md](docs/auditoria.md).
+
+Lo que destacó: el `Mutex` de `Brain`, la CPU fija para MediaTek, la copia del modelo por
+partes, las rutas canónicas de la terminal, el límite de 220 nodos de accesibilidad y
+Shizuku por reflexión.
+
+Errores conocidos, **sin corregir todavía**:
+
+1. `echo "hola > mundo" > a.txt` escribe mal: toma el `>` de dentro de las comillas.
+2. La voz corta en 1200 caracteres sin avisar.
+3. Una orden de hablar nueva puede dejar un WAV temporal en la caché.
+4. El contexto de 4096 tokens se queda corto si una herramienta devuelve mucho texto.
 
 ## Distribución
 
