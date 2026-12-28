@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tux.assistant.core.BrainState
+import com.tux.assistant.launcher.TuxMood
 import com.tux.assistant.voice.Listener
 import com.tux.assistant.voice.Speaker
 import com.tux.assistant.voice.VoiceProfile
@@ -88,6 +89,7 @@ class TuxViewModel(app: Application) : AndroidViewModel(app) {
         val clean = text.trim()
         if (clean.isEmpty() || busy) return
         messages = messages + Msg(fromUser = true, text = clean)
+        TuxMood.marcarUso(getApplication())
         streaming = ""
         busy = true
         viewModelScope.launch {

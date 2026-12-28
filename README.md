@@ -1,11 +1,12 @@
 # Tux
 
-Asistente personal nativo para Android. Corre un modelo de IA **dentro del teléfono**, controla
-el teléfono por accesibilidad, tiene su propio navegador, habla y escucha, muestra una cara
-animada y se puede usar como servidor desde otro dispositivo, con vinculación por código.
+Lanzador y asistente personal nativo para Android. Corre un modelo de IA **dentro del teléfono**,
+controla el teléfono por accesibilidad, tiene su propio navegador y terminal, habla y escucha,
+muestra una cara animada y se puede usar como servidor desde otro dispositivo, con vinculación
+por código.
 
-APKs: `dist/tux-0.6.0-release.apk` (firmado, arm64, Android 10 o superior, con el modelo
-dentro) y `dist/tux-0.6.0-debug.apk` (para probar).
+APKs: `dist/tux-0.7.0-release.apk` (firmado, arm64, Android 10 o superior) y
+`dist/tux-0.7.0-debug.apk` (para probar).
 
 ## Qué hace hoy
 
@@ -20,6 +21,23 @@ dentro) y `dist/tux-0.6.0-debug.apk` (para probar).
 | Internet | Automático: con Wi-Fi e internet, el teléfono pide al router (UPnP) abrir el puerto 8765 hacia sí mismo y muestra la dirección pública. Sin internet, o en datos móviles, el servidor queda solo en la red local. Sin túnel, sin servidor externo y sin pagos. |
 | Vinculación | Código de 6 dígitos válido 2 minutos y token por dispositivo. Se pueden revocar dispositivos. |
 | Personalidad | Prompt en español: breve, sin inventar datos, usa herramientas antes de responder. |
+| Lanzador | Pantalla de inicio propia con estética Tux-Linux (cian, magenta, fondo oscuro): reloj grande, fecha, batería, RAM y carga de CPU, cara de Tux con su estado, buscador, apps agrupadas en Social / Trabajo / Juegos / Multimedia / Sistema / Otras y dock con Tux, Terminal, Navegador y Sistema. Pulsación larga en una app abre su información. |
+| Terminal | Pantalla propia con historial: ejecuta comandos en el teléfono (root o Shizuku si están; si no, en el espacio de la app) y guarda los últimos 60. |
+| Actualizaciones | Consulta la última versión en GitHub Releases y, si es nueva, avisa en la portada. Descarga el APK e intenta instalarlo (hace falta permitir la instalación desde Tux). |
+| Estados de Tux | Feliz si hablaste con él hace poco, aburrido tras 6 horas sin hablarle, dormido de 23:00 a 07:00 y trabajando mientras piensa. |
+
+## El lanzador
+
+La app se puede poner como pantalla de inicio: al pulsar Inicio, Android pregunta qué app usar;
+elige **Tux** y marca "siempre". El lanzador está en `app/.../launcher/`:
+
+- `LauncherActivity` pinta la portada, el buscador y la rejilla de apps.
+- `AppCatalog` lee las apps instaladas con el `PackageManager` y las agrupa por nombre y paquete.
+- `SystemStats` lee batería, RAM y carga de CPU (`/proc/loadavg`), sin permisos y sin servicios.
+- `TuxMood` guarda el último uso y calcula el estado de la cara.
+
+El asistente sigue en **Tux** (dock). La terminal no usa Termux todavía: usa el shell de la app,
+o root/Shizuku cuando existen, así que sin ellos solo ve los archivos de Tux.
 
 ## Cómo habla con tu voz
 
@@ -63,15 +81,23 @@ La comprobación de la licencia es local: no hay backend y no hace falta interne
 
 ## Qué falta todavía
 
-1. **Clon de voz neuronal.** El motor actual copia tu tono y tu timbre (ver arriba). Un clon
+1. **Pantalla de bloqueo propia.** No está: Android 11 no deja sustituir la pantalla de bloqueo
+   del sistema sin root. Se puede añadir una vista sobre la pantalla de bloqueo con
+   `SYSTEM_ALERT_WINDOW`, pero no reemplaza al PIN del sistema.
+2. **Terminal con Termux:API y proot.** La terminal actual corre en el espacio de la app. Falta
+   el puente por intents con Termux para llegar a Arch ARM y a los comandos reales del sistema.
+3. **Wake word y tamagotchi con Lottie.** La cara y los estados están, pero no hay detección de
+   "Hey Tux" ni animaciones Lottie.
+4. **Sincronización con PC (SSH, Syncthing, ntfy).** No está.
+5. **Clon de voz neuronal.** El motor actual copia tu tono y tu timbre (ver arriba). Un clon
    neuronal real en español necesita un modelo de clonación de unos 100 MB o más dentro del
    APK (por ejemplo NeuTTS Mini 1 o PocketTTS). No está integrado.
-2. **Acceso desde otra red.** Ya está por UPnP y se abre solo cuando hay Wi-Fi con internet:
+6. **Acceso desde otra red.** Ya está por UPnP y se abre solo cuando hay Wi-Fi con internet:
    funciona en una red Wi-Fi con UPnP activo en el router. Sin internet el servidor se queda en la
    red local. No funciona con datos móviles (no hay router al que pedir el puerto) ni con routers
    sin UPnP; en esos casos hace falta un túnel. El acceso es HTTP, así que el token puede viajar
    sin cifrar: úsalo con gente de confianza.
-3. **Pruebas en dispositivos reales.** El SDK de inferencia solo está verificado por su autor en
+7. **Pruebas en dispositivos reales.** El SDK de inferencia solo está verificado por su autor en
    un OnePlus 13; por eso Tux fuerza la CPU. Hay que probar en el Redmi M1908C3JGG.
 
 ## Distribución
@@ -84,7 +110,7 @@ GitHub Actions compila el APK en cada push: `.github/workflows/build.yml`.
 
 ## Firmar el APK de release
 
-El APK `dist/tux-0.6.0-release.apk` ya está firmado. La clave está en
+El APK `dist/tux-0.7.0-release.apk` ya está firmado. La clave está en
 `keys/tux-release.jks` y sus datos en `keystore.properties`; los dos quedan fuera del
 repositorio.
 
