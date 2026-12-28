@@ -8,6 +8,20 @@ con vinculación por código.
 APK: `dist/tux-0.8.1-release.apk` (firmado, arm64, Android 10 o superior, unos 68 MB).
 El APK trae **el motor, no la IA**: el modelo se elige dentro de la app (ver abajo).
 
+Última versión: <https://github.com/pedrojosealvarezgutierrez2005-art/tux/releases/latest>
+
+## Capturas
+
+Son recreaciones de las pantallas, hechas desde `docs/capturas/mockups.html`; no son fotos de un teléfono.
+
+| Portada | Apps | Actualización |
+|---|---|---|
+| ![Portada](docs/capturas/portada.png) | ![Apps](docs/capturas/apps.png) | ![Actualización](docs/capturas/actualizacion.png) |
+
+| Terminal | Asistente | Ajustes |
+|---|---|---|
+| ![Terminal](docs/capturas/terminal.png) | ![Asistente](docs/capturas/asistente.png) | ![Ajustes](docs/capturas/ajustes.png) |
+
 ## Cómo ponerle la IA
 
 Tux funciona sin modelo (lanzador, terminal, bloqueo, servidor), pero para hablar con la IA

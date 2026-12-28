@@ -38,7 +38,7 @@
   .updatebar b { color:var(--cian); font-size:12px; }
   .search { margin:10px 14px 0; border:1px solid #4a4a70; border-radius:14px;
     padding:10px 14px; color:var(--apagado); font-size:13px; }
-  .chips { display:flex; gap:6px; padding:8px 14px 10px; overflow:hidden; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; padding:8px 14px 10px; }
   .chip { font-family:'DejaVu Sans Mono', monospace; font-size:11px; color:var(--cian);
     background:var(--panel); border-radius:10px; padding:5px 9px; white-space:nowrap; }
   .chip.on { background:var(--cian); color:var(--fondo); }
@@ -329,13 +329,20 @@ Android 11 (API 30) M1908C3JGG Xiaomi · núcleo 4.14.186 · aarch64
   <div class="sheet">
     <div class="grab"></div>
     <h3>Ajustes</h3>
-    <div class="sub">Servidor, voz y control del teléfono</div>
+    <div class="sub">Modelo, bloqueo, servidor y voz</div>
+    <div class="label">Modelo local</div>
+    <div class="row"><p>Qwen3-1.7B-Q4_K_M.gguf<small>1056 MB · cargado en la CPU</small></p><span style="color:#7de2c3;font-size:12px">Listo</span></div>
+    <div class="row"><p>Elegir archivo GGUF<small>Copia el modelo a Tux, no toca el original</small></p><span style="color:#7de2c3;font-size:12px">Elegir</span></div>
+    <div class="label">Actualizaciones</div>
+    <div class="row"><p>Versión instalada<small>0.8.1 · volver a la anterior</small></p><span style="color:#7de2c3;font-size:12px">0.8.1</span></div>
+    <div class="label">Servidor</div>
     <div class="row"><p>Servidor en este teléfono<small>http://192.168.1.42:8765</small></p><div class="sw on"><i></i></div></div>
     <div class="row"><p>Abrir al internet cuando haya<small>Pide el puerto al router (UPnP)</small></p><div class="sw on"><i></i></div></div>
     <div class="row"><p>Accesibilidad<small>Tux: control del teléfono</small></p><span style="color:#7de2c3;font-size:12px">Activo</span></div>
     <div class="row"><p>Hablar con tu voz<small>Tu tono y tu timbre</small></p><div class="sw on"><i></i></div></div>
-    <div class="label">Vincular otro dispositivo</div>
-    <div class="codebox"><div class="big">492 871</div><small>vale 2 min</small></div>
+    <div class="label">Pantalla de bloqueo y servicio</div>
+    <div class="row"><p>Mantener Tux en marcha<small>Servicio con notificación, vuelve tras reiniciar</small></p><div class="sw on"><i></i></div></div>
+    <div class="row"><p>Pantalla de bloqueo de Tux<small>Hora, cara y atajos encima del candado</small></p><div class="sw off"><i></i></div></div>
   </div>
 </div>
 
