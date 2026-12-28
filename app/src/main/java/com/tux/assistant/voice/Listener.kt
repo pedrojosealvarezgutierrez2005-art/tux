@@ -33,6 +33,10 @@ class Listener(private val context: Context) {
 
     private var continuo = false
     private var despierto = false
+
+    /** First try offline. If that fails, ask the engine once with internet. */
+    private var sinConexion = true
+    private var reintento = false
     private var alComando: ((String) -> Unit)? = null
     private var alFallo: ((String) -> Unit)? = null
 
@@ -45,6 +49,8 @@ class Listener(private val context: Context) {
             onError("Este teléfono no tiene reconocimiento de voz. Abre Ajustes → Voz y instala uno.")
             return
         }
+        sinConexion = true
+        reintento = false
         handler.post {
             stop()
             escuchar(unaVez = true, onResult = onResult, onError = onError)
@@ -77,6 +83,15 @@ class Listener(private val context: Context) {
                     } else {
                         reiniciar()
                     }
+                } else if (sinConexion && !reintento && puedeReintentar(error)) {
+                    // Some phones have no Spanish offline pack: try again with the online engine.
+                    sinConexion = false
+                    reintento = true
+                    runCatching { recognizer?.destroy() }
+                    recognizer = null
+                    handler.postDelayed({
+                        escuchar(unaVez = true, onResult = onResult, onError = onError)
+                    }, 300)
                 } else {
                     onError(errorText(error))
                 }
@@ -122,7 +137,7 @@ class Listener(private val context: Context) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, sinConexion)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
             if (continuo) {
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
@@ -133,6 +148,11 @@ class Listener(private val context: Context) {
             if (!unaVez && continuo) reiniciar() else onError("No pude abrir el micrófono.")
         }
     }
+
+    private fun puedeReintentar(error: Int): Boolean = error == SpeechRecognizer.ERROR_NETWORK ||
+        error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
+        error == SpeechRecognizer.ERROR_SERVER ||
+        error == SpeechRecognizer.ERROR_CLIENT
 
     private fun reiniciar() {
         if (!continuo) return
@@ -152,6 +172,8 @@ class Listener(private val context: Context) {
         detenerManosLibres()
         continuo = true
         despierto = false
+        sinConexion = true
+        reintento = false
         alComando = onComando
         alFallo = onError
         _manosLibres.value = true

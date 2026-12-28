@@ -14,8 +14,8 @@ android {
         applicationId = "com.tux.assistant"
         minSdk = 29
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.8.6"
+        versionCode = 15
+        versionName = "0.8.7"
         ndk {
             // The llama.cpp runtime of the model SDK ships arm64 only.
             abiFilters += listOf("arm64-v8a")

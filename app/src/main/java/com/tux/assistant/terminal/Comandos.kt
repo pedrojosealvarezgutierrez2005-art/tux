@@ -73,6 +73,9 @@ class TerminalEnv(private val ctx: Context) {
         val cmd = cuandoAlias(original)
         return when (cmd) {
         "help", "ayuda" -> AYUDA
+        "comandos", "todos" -> TODOS
+        "diagnostico", "diag", "revisar" -> diagnostico()
+        "ping", "prueba-red" -> pruebaRed()
         "clear", "cls", "limpiar" -> LIMPIAR
         "pwd" -> dir.absolutePath
         "cd" -> cd(args.firstOrNull())
@@ -172,6 +175,9 @@ class TerminalEnv(private val ctx: Context) {
         "linterna" -> "torch"
         "volumen" -> "volume"
         "historial" -> "history"
+        "comandos", "todos" -> "comandos"
+        "comprobar", "revisar" -> "diagnostico"
+        "ping" -> "ping"
         else -> nombre
     }
 
@@ -310,6 +316,61 @@ class TerminalEnv(private val ctx: Context) {
         }
         return false
     }
+
+    /**
+     * `diagnostico`: the four things that stop Tux from hearing, obeying, touching
+     * the phone and reaching the internet. It says each one and how to fix it.
+     */
+    private suspend fun diagnostico(): String = buildString {
+        val micro = ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val motor = runCatching { android.speech.SpeechRecognizer.isRecognitionAvailable(ctx) }
+            .getOrDefault(false)
+        append("micrófono: ").append(
+            when {
+                !micro -> "falta el permiso. Ajustes de Android → Apps → Tux → Permisos → Micrófono."
+                !motor -> "el permiso está, pero no hay motor de voz. Ajustes → Voz → Reconocimiento de voz."
+                else -> "listo (permiso y motor de voz). Di «Hey Tux» o pulsa el micrófono."
+            },
+        ).append('\n')
+        append("accesibilidad: ").append(
+            if (com.tux.assistant.tools.AccessibilityBridge.isReady()) {
+                "activa. Puedo leer y pulsar la pantalla."
+            } else {
+                "apagada. Ajustes → Accesibilidad → Tux → Control del teléfono."
+            },
+        ).append('\n')
+        val shizuku = com.tux.assistant.tools.ShizukuBridge.isAvailable()
+        val root = Shell.run("id").startsWith("root:")
+        append("control: ").append(
+            when {
+                root -> "root disponible."
+                shizuku -> "Shizuku disponible."
+                else -> "solo la app. Sin root ni Shizuku no cambio wifi ni datos; abro el panel."
+            },
+        ).append('\n')
+        append("internet: ").append(pruebaRed()).append('\n')
+        val modelo = com.tux.assistant.core.ModelStore.actual(ctx)
+        append("modelo: ").append(
+            modelo?.let { "${it.name} (${it.length() / (1024 * 1024)} MB)" }
+                ?: "ninguno. Ajustes → Modelo local.",
+        )
+    }
+
+    /** `ping`: a real request, to know if the phone reaches the internet. */
+    private fun pruebaRed(): String = runCatching {
+        val inicio = System.currentTimeMillis()
+        val conexion = (java.net.URL("https://www.google.com/generate_204")
+            .openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 8_000
+            readTimeout = 8_000
+            requestMethod = "HEAD"
+        }
+        val codigo = conexion.responseCode
+        conexion.disconnect()
+        val ms = System.currentTimeMillis() - inicio
+        if (codigo in 200..399) "conectado ($codigo en $ms ms)." else "sin respuesta buena (código $codigo)."
+    }.getOrElse { "sin internet: ${it.message ?: "fallo de red"}. Revisa wifi o datos." }
 
     private fun partir(linea: String): List<String> {
         val out = mutableListOf<String>()
@@ -748,8 +809,82 @@ class TerminalEnv(private val ctx: Context) {
               apaga el wifi · enciende el wifi
               Sin root abren el panel de internet para que toques el interruptor.
               Con root o Shizuku lo cambian solas (svc data / svc wifi).
+            Aviso y red:
+              comandos (lista completa) · diagnostico · ping
+            Aviso y red:
+              comandos (lista completa) · diagnostico · ping
             clear · help
             Lo demás va a un shell real: root, Shizuku o el de la app (solo su carpeta).
+        """.trimIndent()
+
+        /** `comandos`: every command the terminal knows, one per line. */
+        val TODOS = """
+            Comandos de Tux (todos). Escribe help para el resumen.
+
+            ARCHIVOS
+              ls [-l]            lista la carpeta
+              cd [carpeta]       cambia de carpeta
+              pwd                carpeta actual
+              cat archivo        muestra el texto
+              mkdir carpeta      crea una carpeta
+              rm [-r] archivo    borra
+              cp origen destino  copia
+              mv origen destino  mueve o renombra
+              touch archivo      crea un archivo vacío
+              echo texto > archivo   escribe en un archivo
+              grep texto archivo busca texto dentro
+              find nombre [carpeta]  busca por nombre
+              du [carpeta]       tamaño
+              head [-n] archivo  primeras líneas
+              tail [-n] archivo  últimas líneas
+              wc archivo         líneas, palabras y letras
+
+            TELÉFONO
+              df [-h]            espacio de discos
+              free               memoria RAM
+              date               fecha y hora
+              uname -a           versión de Android y modelo
+              whoami             usuario
+              id                 identificador
+              getprop [clave]    datos del sistema
+              ps                 procesos
+              ip                 direcciones de red
+              apps               aplicaciones instaladas
+              history            órdenes anteriores
+              volume [0-100|subir|bajar]
+              torch [on|off]     linterna
+              say texto          lo lee en voz alta
+              pm list packages [-3]
+              pm path paquete
+              am start -n paquete/.Clase
+              am start -d url    abre un enlace
+              open paquete       abre una app
+              settings ...       ajustes de Android (necesita root o Shizuku)
+
+            TERMUX:API (dentro de la app)
+              termux-battery-status
+              termux-clipboard-get · termux-clipboard-set texto
+              termux-toast texto · termux-vibrate [ms]
+              termux-notification (usa Ajustes de Tux)
+
+            RED
+              datos moviles · wifi · red · estado · internet
+              apaga los datos moviles · enciende los datos moviles
+              apaga el wifi · enciende el wifi
+              ping               prueba real de internet
+
+            AYUDA Y ESTADO
+              comandos           esta lista
+              diagnostico        micrófono, accesibilidad, control, internet y modelo
+              help · ayuda       resumen
+              clear · limpiar    limpia la pantalla
+
+            EN ESPAÑOL (lo mismo)
+              listar · ver · leer · crear · carpeta · borrar · eliminar · copiar
+              mover · renombrar · tocar · nuevo · fecha · hora · abrir
+              bateria · memoria · discos · espacio · procesos · red · aplicaciones
+              decir · hablar · linterna · volumen · historial · portapapeles
+              vibrar · avisar · comprobar · revisar
         """.trimIndent()
     }
 }

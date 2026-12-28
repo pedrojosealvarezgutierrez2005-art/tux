@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tux.assistant.core.BrainState
 import com.tux.assistant.core.ModelStore
+import com.tux.assistant.core.Ordenes
 import com.tux.assistant.core.Registro
 import com.tux.assistant.launcher.TuxMood
 import com.tux.assistant.voice.Listener
@@ -157,7 +158,9 @@ class TuxViewModel(app: Application) : AndroidViewModel(app) {
         busy = true
         viewModelScope.launch {
             try {
-                val reply = brain.ask(clean) { partial -> streaming = partial }
+                // A 0.5B model cannot call tools, so clear orders run here first.
+                val directa = withContext(Dispatchers.IO) { Ordenes(getApplication()).responder(clean) }
+                val reply = directa ?: brain.ask(clean) { partial -> streaming = partial }
                 if (reply.isNotBlank()) {
                     messages = messages + Msg(fromUser = false, text = reply)
                     speaker.speak(reply)
