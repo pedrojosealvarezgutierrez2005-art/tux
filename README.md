@@ -70,6 +70,22 @@ El lanzador está en `app/.../launcher/`:
 
 - `LauncherActivity` pinta la portada, el buscador, los chips de categoría y la rejilla de apps.
 - `PantallaInicio` comprueba si Tux es el inicio y pide el rol de inicio o abre los ajustes.
+- La portada relee las apps y el estado de inicio al volver a ella, y mientras Tux no es el inicio
+  vuelve a mirar cada 4 segundos para quitar el aviso solo. La búsqueda abre la primera app con
+  la tecla de buscar y tiene una X para borrar.
+
+### Simulador
+
+`app/src/test/java/com/tux/assistant/SimuladorTest.kt` es un teléfono de prueba en el ordenador
+(Robolectric). Corre el launcher, la terminal y las órdenes sin teléfono real:
+
+```
+gradle :app:testDebugUnitTest --tests "com.tux.assistant.SimuladorTest"
+```
+
+Prueba la comprobación de inicio con respuestas falsas de MIUI y de Tux, el rol de inicio, crear
+carpetas, escribir y leer un archivo, `help`, `comandos`, `inicio` y las órdenes en español. No
+prueba el micrófono, la accesibilidad ni internet: eso necesita el teléfono.
 - `AppCatalog` lee las apps instaladas con el `PackageManager` y las agrupa por nombre y paquete.
 - `SystemStats` lee batería, RAM y carga de CPU (`/proc/loadavg`), sin permisos y sin servicios.
 - `TuxMood` guarda el último uso y calcula el estado de la cara.

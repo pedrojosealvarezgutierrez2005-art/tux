@@ -75,6 +75,7 @@ class TerminalEnv(private val ctx: Context) {
         "help", "ayuda" -> AYUDA
         "comandos", "todos" -> TODOS
         "diagnostico", "diag", "revisar" -> diagnostico()
+        "inicio", "pantalla-inicio" -> pantallaInicio()
         "ping", "prueba-red" -> pruebaRed()
         "clear", "cls", "limpiar" -> LIMPIAR
         "pwd" -> dir.absolutePath
@@ -365,6 +366,16 @@ class TerminalEnv(private val ctx: Context) {
     }
 
     /** `ping`: a real request, to know if the phone reaches the internet. */
+    /** `inicio`: says if Tux is the home screen of the phone. */
+    private fun pantallaInicio(): String = buildString {
+        val tux = com.tux.assistant.launcher.PantallaInicio.esTux(ctx)
+        append("pantalla de inicio: ").append(if (tux) "Tux." else "no es Tux.").append('\n')
+        if (tux) return@buildString
+        append("Abre Tux y pulsa el aviso «Tux no es tu pantalla de inicio» → Poner.\n")
+        append("A mano: Ajustes → Apps → Apps predeterminadas → Inicio → Tux.\n")
+        append("En MIUI apaga la optimización de batería para Tux; si no, MIUI lo devuelve a su inicio.")
+    }
+
     private fun pruebaRed(): String = runCatching {
         val inicio = System.currentTimeMillis()
         val conexion = (java.net.URL("https://www.google.com/generate_204")
@@ -817,9 +828,7 @@ class TerminalEnv(private val ctx: Context) {
               Sin root abren el panel de internet para que toques el interruptor.
               Con root o Shizuku lo cambian solas (svc data / svc wifi).
             Aviso y red:
-              comandos (lista completa) · diagnostico · ping
-            Aviso y red:
-              comandos (lista completa) · diagnostico · ping
+              comandos (lista completa) · diagnostico · inicio · ping
             clear · help
             Lo demás va a un shell real: root, Shizuku o el de la app (solo su carpeta).
         """.trimIndent()
@@ -883,6 +892,7 @@ class TerminalEnv(private val ctx: Context) {
             AYUDA Y ESTADO
               comandos           esta lista
               diagnostico        micrófono, accesibilidad, control, internet y modelo
+              inicio             dice si Tux es la pantalla de inicio
               help · ayuda       resumen
               clear · limpiar    limpia la pantalla
 

@@ -14,8 +14,8 @@ android {
         applicationId = "com.tux.assistant"
         minSdk = 29
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.8.8"
+        versionCode = 17
+        versionName = "0.8.9"
         ndk {
             // The llama.cpp runtime of the model SDK ships arm64 only.
             abiFilters += listOf("arm64-v8a")
@@ -91,6 +91,11 @@ android {
         }
     }
 
+    // The simulator (Robolectric) reads the manifest and the resources on the JVM.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     packaging {
         resources.excludes += setOf(
             "/META-INF/{AL2.0,LGPL2.1}",
@@ -118,4 +123,5 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

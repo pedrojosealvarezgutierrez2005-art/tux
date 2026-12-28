@@ -32,10 +32,13 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
@@ -67,6 +70,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -135,14 +139,6 @@ fun LauncherScreen() {
         if (!esInicio) PantallaInicio.abrirAjustes(ctx)
     }
 
-    DisposableEffect(ciclo) {
-        val observador = LifecycleEventObserver { _, evento ->
-            if (evento == Lifecycle.Event.ON_RESUME) esInicio = PantallaInicio.esTux(ctx)
-        }
-        ciclo.lifecycle.addObserver(observador)
-        onDispose { ciclo.lifecycle.removeObserver(observador) }
-    }
-
     var release by remember { mutableStateOf<Updater.Release?>(null) }
     var showUpdate by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
@@ -154,6 +150,32 @@ fun LauncherScreen() {
         fijados = LauncherPrefs.fijados(ctx)
         ajustes = LauncherPrefs.ajustes(ctx)
         revision++
+    }
+
+    // Coming back from the settings or from a new install: refresh apps and the home state.
+    DisposableEffect(ciclo) {
+        val observador = LifecycleEventObserver { _, evento ->
+            if (evento != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+            esInicio = PantallaInicio.esTux(ctx)
+            recargar()
+            scope.launch {
+                val lista = withContext(Dispatchers.IO) { AppCatalog.load(ctx) }
+                if (lista.size != apps.size) apps = lista
+            }
+        }
+        ciclo.lifecycle.addObserver(observador)
+        onDispose { ciclo.lifecycle.removeObserver(observador) }
+    }
+
+    // While Tux is not the home app, look again every few seconds: the notice goes away by itself.
+    LaunchedEffect(esInicio) {
+        while (!esInicio) {
+            delay(4000)
+            if (PantallaInicio.esTux(ctx)) {
+                esInicio = true
+                break
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -293,6 +315,17 @@ fun LauncherScreen() {
                             placeholder = { Text("Buscar apps", color = Apagado, fontSize = 13.sp) },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = {
+                                visibles.firstOrNull()?.let { AppCatalog.open(ctx, it) }
+                            }),
+                            trailingIcon = {
+                                if (query.isNotEmpty()) {
+                                    IconButton(onClick = { query = "" }) {
+                                        Icon(Icons.Outlined.Close, contentDescription = "Borrar la búsqueda", tint = Apagado)
+                                    }
+                                }
+                            },
                         )
                         if (ajustes.categorias) {
                             FlowRow(

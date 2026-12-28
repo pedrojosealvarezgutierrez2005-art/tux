@@ -4,6 +4,7 @@ import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -14,12 +15,15 @@ object PantallaInicio {
     private fun casa(): Intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
 
     /** True when the phone shows Tux after the user presses Home. */
-    fun esTux(ctx: Context): Boolean {
-        val resuelto = runCatching {
+    fun esTux(ctx: Context): Boolean = esTux(ctx.packageName) {
+        runCatching {
             ctx.packageManager.resolveActivity(casa(), PackageManager.MATCH_DEFAULT_ONLY)
         }.getOrNull()
-        return resuelto?.activityInfo?.packageName == ctx.packageName
     }
+
+    /** The same check with the answer given by the caller: the simulator uses it. */
+    internal fun esTux(paquete: String, responder: () -> ResolveInfo?): Boolean =
+        responder()?.activityInfo?.packageName == paquete
 
     /** Android 10 and newer ask for the home role; older phones use a settings page. */
     fun intentRol(ctx: Context): Intent? {
