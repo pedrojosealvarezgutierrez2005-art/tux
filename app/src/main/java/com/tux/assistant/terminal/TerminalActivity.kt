@@ -6,12 +6,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -153,13 +155,17 @@ private fun TerminalScreen(onClose: () -> Unit) {
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("help", "ls -l", "df -h", "free", "clear").forEach { quick ->
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        ) {
+            listOf("help", "datos moviles", "wifi", "df -h", "clear").forEach { quick ->
                 Text(
                     quick,
                     color = Color(0xFF00D9FF),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
+                    maxLines = 1,
                     modifier = Modifier
                         .background(Color(0xFF1A1A2E), RoundedCornerShape(8.dp))
                         .clickable { ejecutar(quick) }
