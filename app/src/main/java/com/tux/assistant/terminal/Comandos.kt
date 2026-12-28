@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.os.BatteryManager
@@ -17,6 +18,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.Settings
 import android.widget.Toast
 import com.tux.assistant.tools.Shell
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +69,7 @@ class TerminalEnv(private val ctx: Context) {
     }
 
     private suspend fun cuando(original: String, args: List<String>, linea: String): String {
+        frase(linea)?.let { return it }
         val cmd = cuandoAlias(original)
         return when (cmd) {
         "help", "ayuda" -> AYUDA
@@ -163,13 +166,149 @@ class TerminalEnv(private val ctx: Context) {
         "buscar", "buscar-texto" -> "grep"
         "encontrar", "localizar" -> "find"
         "procesos" -> "ps"
-        "red", "wifi" -> "ip"
+        "red" -> "ip"
         "aplicaciones", "apps" -> "apps"
         "decir", "hablar" -> "say"
         "linterna" -> "torch"
         "volumen" -> "volume"
         "historial" -> "history"
         else -> nombre
+    }
+
+    /**
+     * Natural Spanish phrases, like `apaga los datos moviles` or `wifi`. They run before
+     * the shell, so the user gets an answer and not `sh: datos: not found`.
+     */
+    private suspend fun frase(linea: String): String? {
+        val texto = sinTildes(linea.lowercase(Locale.getDefault())).trim()
+        val palabras = texto.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (palabras.isEmpty() || palabras.size > 6) return null
+        val arranques = setOf(
+            "apaga", "apagar", "desactiva", "desactivar", "quita", "quitar", "off",
+            "enciende", "encender", "activa", "activar", "prende", "prender", "pon", "on",
+            "datos", "wifi", "internet", "red", "estado", "conexion",
+        )
+        if (palabras.first() !in arranques) return null
+        val apagar = palabras.any { it in setOf("apaga", "apagar", "desactiva", "desactivar", "quita", "quitar", "off") }
+        val encender = palabras.any { it in setOf("enciende", "encender", "activa", "activar", "prende", "prender", "pon", "on") }
+        val orden = when {
+            apagar -> false
+            encender -> true
+            else -> null
+        }
+        val esWifi = palabras.any { it == "wifi" || it == "wi" || it == "inalambrica" || it == "inalambrico" }
+        val esDatos = palabras.any { it == "datos" || it == "movil" || it == "moviles" || it == "internet" }
+        if (orden == null && texto in setOf("red", "estado", "conexion", "internet", "datos")) return conexion()
+        return when {
+            esWifi -> wifi(orden)
+            esDatos -> datosMoviles(orden)
+            else -> null
+        }
+    }
+
+    private fun sinTildes(texto: String): String = texto
+        .replace("á", "a").replace("é", "e").replace("í", "i")
+        .replace("ó", "o").replace("ú", "u").replace("ü", "u")
+
+    /** Wi-Fi and mobile data, with their address, for `red` or `estado`. */
+    private fun conexion(): String = buildString {
+        append("wifi: ").append(wifiActivo()?.let { if (it) "activado" else "apagado" } ?: "sin dato").append('\n')
+        append("datos móviles: ").append(movilActivo()?.let { if (it) "activados" else "apagados" } ?: "sin dato")
+        append('\n').append(red())
+    }
+
+    /**
+     * Mobile data. Android does not let a normal app change it: root or Shizuku run
+     * `svc`. Without them the app opens the internet panel, where the user taps it.
+     */
+    private suspend fun datosMoviles(encender: Boolean?): String {
+        val activo = movilActivo()
+        if (encender == null) {
+            return when (activo) {
+                null -> "datos móviles: Android no me deja leerlo sin root. Abre Ajustes → Redes móviles."
+                true -> "datos móviles: encendidos."
+                false -> "datos móviles: apagados."
+            }
+        }
+        if (activo == encender) return "los datos móviles ya están ${if (encender) "encendidos" else "apagados"}."
+        if (conPrivilegios("svc data ${if (encender) "enable" else "disable"}")) {
+            return "datos móviles ${if (encender) "encendidos" else "apagados"}."
+        }
+        return sinPermiso(
+            que = "los datos móviles",
+            panel = abrirPanelInternet(),
+            aMano = "Ajustes → Redes móviles",
+        )
+    }
+
+    /** Wi-Fi, the same way: `svc` with root or Shizuku, or the internet panel. */
+    private suspend fun wifi(encender: Boolean?): String {
+        val activo = wifiActivo()
+        if (encender == null) {
+            return when (activo) {
+                null -> "wifi: sin dato (falta el permiso de Wi-Fi)."
+                true -> "wifi: activado."
+                false -> "wifi: apagado."
+            }
+        }
+        if (activo == encender) return "el wifi ya está ${if (encender) "activado" else "apagado"}."
+        if (conPrivilegios("svc wifi ${if (encender) "enable" else "disable"}")) {
+            return "wifi ${if (encender) "activado" else "apagado"}."
+        }
+        return sinPermiso(
+            que = "el wifi",
+            panel = abrirPanelInternet(),
+            aMano = "Ajustes → Wi-Fi",
+        )
+    }
+
+    private fun sinPermiso(que: String, panel: Boolean, aMano: String): String = buildString {
+        append("Android no deja a una app sin root cambiar ").append(que).append(".\n")
+        if (panel) append("Abrí el panel de internet: toca su interruptor.")
+        else append("Ábrelo a mano: ").append(aMano).append('.')
+        append("\nCon root o Shizuku este comando lo hace solo.")
+    }
+
+    private fun movilActivo(): Boolean? {
+        for (clave in listOf("mobile_data", "data_enabled")) {
+            val valor = runCatching {
+                Settings.Global.getString(ctx.contentResolver, clave)
+            }.getOrNull()
+            if (valor == "1") return true
+            if (valor == "0") return false
+        }
+        return null
+    }
+
+    private fun wifiActivo(): Boolean? = runCatching {
+        (ctx.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled
+    }.getOrNull()
+
+    /** Runs a command with root or Shizuku only. True when it did not fail. */
+    private suspend fun conPrivilegios(comando: String): Boolean {
+        val salida = Shell.run(comando).lowercase(Locale.getDefault())
+        val privilegiado = salida.startsWith("root:") || salida.startsWith("shizuku:")
+        val fallo = listOf(
+            "not found", "inaccessible", "denied", "permiso", "exception",
+            "unknown", "uso:", "usage:", "código 1", "código 2",
+        ).any { salida.contains(it) }
+        return privilegiado && !fallo
+    }
+
+    private fun abrirPanelInternet(): Boolean {
+        val acciones = listOf(
+            "android.settings.panel.action.INTERNET_CONNECTIVITY",
+            Settings.ACTION_WIRELESS_SETTINGS,
+            Settings.ACTION_DATA_USAGE_SETTINGS,
+        )
+        for (accion in acciones) {
+            val abierto = runCatching {
+                ctx.startActivity(Intent(accion).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            }.getOrDefault(false)
+            if (abierto) return true
+        }
+        return false
     }
 
     private fun partir(linea: String): List<String> {
@@ -603,6 +742,12 @@ class TerminalEnv(private val ctx: Context) {
               ayuda · limpiar · listar · ver · crear · borrar · copiar · mover · tocar
               fecha · abrir · bateria · memoria · discos · procesos · red · aplicaciones
               decir · linterna · volumen · historial · portapapeles · vibrar · avisar
+            Frases de red (también sin acentos):
+              red · estado · datos · wifi · internet
+              apaga los datos moviles · enciende los datos moviles
+              apaga el wifi · enciende el wifi
+              Sin root abren el panel de internet para que toques el interruptor.
+              Con root o Shizuku lo cambian solas (svc data / svc wifi).
             clear · help
             Lo demás va a un shell real: root, Shizuku o el de la app (solo su carpeta).
         """.trimIndent()

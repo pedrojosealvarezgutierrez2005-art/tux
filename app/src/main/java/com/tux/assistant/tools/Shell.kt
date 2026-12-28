@@ -18,6 +18,10 @@ object Shell {
         }
         runProcess(arrayOf("su", "-c", trimmed))?.let { return@withContext "root: $it" }
         runProcess(arrayOf("sh", "-c", trimmed))?.let {
+            val nombre = trimmed.substringBefore(' ')
+            if (it.contains("inaccessible or not found") || it.contains("(código 127)")) {
+                return@withContext "No conozco «$nombre». Escribe help para ver los comandos de Tux."
+            }
             return@withContext "sandbox de la app (sin root): $it"
         }
         "No pude ejecutar el comando. Para control total activa Shizuku o root."
