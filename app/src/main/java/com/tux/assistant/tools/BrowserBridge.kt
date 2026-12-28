@@ -44,7 +44,7 @@ object BrowserBridge {
     suspend fun read(): String {
         val view = web ?: return "El navegador de Tux no está abierto. Usa browser_open primero."
         val text = js(view, "document.body ? document.body.innerText : ''")
-        return if (text.isBlank()) "La página no tiene texto visible todavía." else text.take(6000)
+        return if (text.isBlank()) "La página no tiene texto visible todavía." else text.take(2000)
     }
 
     suspend fun click(label: String): String {

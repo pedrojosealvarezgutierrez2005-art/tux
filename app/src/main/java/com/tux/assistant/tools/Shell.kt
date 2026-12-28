@@ -28,7 +28,7 @@ object Shell {
         val output = process.inputStream.bufferedReader().use { it.readText() }
         val finished = process.waitFor()
         val code = if (finished == 0) 0 else process.exitValue()
-        if (output.isBlank() && code != 0) null else output.trim().take(3000) + "\n(código $code)"
+        if (output.isBlank() && code != 0) null else output.trim().take(2000) + "\n(código $code)"
     } catch (t: Throwable) {
         null
     }
@@ -71,6 +71,6 @@ object ShizukuBridge {
         ) as? Process ?: return null
         val output = process.inputStream.bufferedReader().use { it.readText() }
         process.waitFor()
-        "shizuku: ${output.trim().take(3000)}"
+        "shizuku: ${output.trim().take(2000)}"
     }.getOrNull()
 }

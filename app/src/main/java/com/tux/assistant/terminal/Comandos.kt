@@ -77,7 +77,7 @@ class TerminalEnv(private val ctx: Context) {
             val f = ruta(nombre)
             runCatching { f.createNewFile(); "tocado $nombre" }.getOrElse { "error: ${it.message}" }
         }
-        "echo" -> echo(linea)
+        "echo" -> echo(args)
         "date", "fecha" -> SimpleDateFormat("EEE d MMM yyyy HH:mm:ss z", Locale.forLanguageTag("es-ES")).format(Date())
         "uname" -> if (args.any { it == "-a" }) {
             "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) ${Build.MODEL} " +
@@ -201,15 +201,19 @@ class TerminalEnv(private val ctx: Context) {
         }.getOrElse { "error: ${it.message}" }
     }
 
-    private fun echo(linea: String): String {
-        val cuerpo = linea.substringAfter(' ').let { texto ->
-            val corte = texto.indexOf(" > ")
-            if (corte < 0) null else Pair(texto.substring(0, corte), texto.substring(corte + 3).trim())
-        }
-        if (cuerpo == null) return linea.substringAfter(' ', "")
-        val (texto, archivo) = cuerpo
+    /**
+     * `echo texto > archivo`. It uses the words that [partir] already separated, so a `>`
+     * inside quotes is text: `echo "hola > mundo" > a.txt` writes `hola > mundo`.
+     */
+    private fun echo(args: List<String>): String {
+        val corte = args.indexOfFirst { it == ">" || (it.startsWith(">") && it.length > 1) }
+        if (corte < 0) return args.joinToString(" ")
+        val texto = args.take(corte).joinToString(" ")
+        val token = args[corte]
+        val archivo = if (token.length > 1) token.removePrefix(">") else args.getOrNull(corte + 1).orEmpty()
+        if (archivo.isBlank()) return "uso: echo texto > archivo"
         return runCatching {
-            ruta(archivo).writeText(texto.trim().trim('"', '\''))
+            ruta(archivo).writeText(texto.trim())
             "escrito en $archivo"
         }.getOrElse { "error: ${it.message}" }
     }

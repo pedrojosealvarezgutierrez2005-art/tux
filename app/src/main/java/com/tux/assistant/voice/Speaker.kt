@@ -5,6 +5,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.tux.assistant.voz.MotorVoz
 import com.tux.assistant.voz.dsp.PerfilVoz
+import com.tux.assistant.voz.trocearTexto
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +24,8 @@ class Speaker(context: Context) {
     private var engine: TextToSpeech? = null
     private var ready = false
     private var pending: String? = null
+    @Volatile
+    private var restantes = 0
     private val motorPropio = MotorVoz(app)
 
     /** Your measured voice profile, or null when there are no samples yet. Set by the view model. */
@@ -55,7 +58,9 @@ class Speaker(context: Context) {
                     }
 
                     override fun onDone(utteranceId: String?) {
-                        _speaking.value = false
+                        // A long text goes in several blocks: only the last one ends the speech.
+                        restantes = (restantes - 1).coerceAtLeast(0)
+                        if (restantes == 0) _speaking.value = false
                     }
 
                     @Deprecated("Kept for old engines")
@@ -80,7 +85,7 @@ class Speaker(context: Context) {
         if (clean.isEmpty()) return
         init()
         if (!ready) {
-            pending = clean.take(600)
+            pending = clean
             return
         }
 
@@ -98,11 +103,22 @@ class Speaker(context: Context) {
             _speaking.value = false
         }
 
-        engine?.speak(clean.take(1_200), TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+        // Long answers are read in blocks of 1200 characters, not cut at 1200.
+        val trozos = trocearTexto(clean)
+        restantes = trozos.size
+        trozos.forEachIndexed { i, trozo ->
+            engine?.speak(
+                trozo,
+                if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
+                null,
+                UUID.randomUUID().toString(),
+            )
+        }
     }
 
     fun stop() {
         motorPropio.detener()
+        restantes = 0
         engine?.stop()
         _speaking.value = false
     }

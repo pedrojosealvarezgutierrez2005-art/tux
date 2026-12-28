@@ -38,7 +38,7 @@ object WebTools {
                     snippets.getOrNull(index)?.takeIf { it.isNotBlank() }?.let { append(it).append("\n") }
                     append("\n")
                 }
-            }.take(3500)
+            }.take(2000)
         } catch (t: Throwable) {
             "Error de red al buscar: ${t.message}"
         }
@@ -48,7 +48,7 @@ object WebTools {
         try {
             val html = fetch(url)
             val text = clean(html)
-            if (text.isBlank()) "La página no tiene texto legible." else text.take(6000)
+            if (text.isBlank()) "La página no tiene texto legible." else text.take(2000)
         } catch (t: Throwable) {
             "No pude abrir $url: ${t.message}"
         }

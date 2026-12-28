@@ -16,23 +16,25 @@ del proyecto. Las líneas son las de ese momento; pueden moverse con los cambios
 | Shizuku por reflexión | `tools/Shell.kt:45` | La app compila sin la dependencia y el APK sigue ligero. |
 | Token y JSON del servidor | `server/TuxServer.kt:220` y `:232` | Comprueba `x-tux-token` y protege el JSON con `runCatching`. |
 
-## Errores confirmados
+## Errores confirmados y corregidos en la 0.8.2
 
-1. **`echo` con `>` dentro de comillas.** `terminal/Comandos.kt:204`. El comando busca
-   `" > "` en el texto completo, así que `echo "hola > mundo" > a.txt` corta en el `>` de
-   dentro de las comillas. Arreglo: usar los argumentos que ya devuelve `partir` (línea 113)
-   y buscar el `>` como argumento suelto.
-2. **La voz corta el texto en 1200 caracteres sin avisar.**
-   `voz/MotorVoz.kt:128` y `voice/Speaker.kt:101`. Un mensaje largo se oye a medias y no hay
-   ningún aviso. Arreglo: partir el texto en bloques de 1200 y encadenarlos.
-3. **Archivos temporales de la voz.** `voz/MotorVoz.kt:50`. Si llega otra orden de hablar
-   mientras se sintetiza, el trabajo se cancela y puede quedar un `tux_tts_*.wav` en la
-   caché. Arreglo: borrar los temporales en un bloque `finally`.
-4. **Contexto justo.** `core/Brain.kt:79` usa 4096 tokens y `autoCompact = true` (línea 132).
-   Una herramienta que devuelva 4000 caracteres deja poco sitio al historial. Si el Redmi 9
-   va lento, bajar a 2048 o usar un modelo 0.5B.
+1. **`echo` con `>` dentro de comillas.** `terminal/Comandos.kt`. Antes buscaba
+   `" > "` en el texto completo, así que `echo "hola > mundo" > a.txt` cortaba en el `>` de
+   dentro de las comillas. Ahora usa los argumentos que ya devuelve `partir` y busca el `>`
+   como palabra suelta.
+2. **La voz cortaba el texto en 1200 caracteres sin avisar.**
+   `voz/MotorVoz.kt` y `voice/Speaker.kt`. Ahora `trocearTexto` parte el texto en bloques de
+   1200 sin cortar palabras y se leen seguidos: con tu voz, bloque a bloque, y con la voz del
+   sistema, en cola.
+3. **Archivos temporales de la voz.** Si llegaba otra orden de hablar mientras sintetizaba,
+   el trabajo se cancelaba y podía quedar un `tux_tts_*.wav` en la caché. Ahora se borran en
+   un bloque `finally`, con cualquier salida.
+4. **Contexto justo.** `core/Brain.kt` sigue con 4096 tokens y `autoCompact = true`, pero las
+   herramientas devuelven como mucho 2000 caracteres (antes hasta 6000), así que el historial
+   tiene sitio. Si el Redmi 9 va lento, se puede bajar a 2048 o usar un modelo 0.5B.
 
-Ninguno de estos cuatro está corregido todavía. Los tres primeros son pequeños.
+El APK de esta versión se compiló, pero los cuatro arreglos no se han probado todavía en un
+Redmi 9 real.
 
 ## Ideas que se anotan (no están hechas)
 

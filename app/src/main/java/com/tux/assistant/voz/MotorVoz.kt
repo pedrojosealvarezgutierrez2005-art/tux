@@ -14,12 +14,41 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+
+/**
+ * Splits a long text into blocks of at most [max] characters without cutting words, so the
+ * engine reads all of it instead of dropping what comes after the limit.
+ */
+internal fun trocearTexto(texto: String, max: Int = 1_200): List<String> {
+    val out = mutableListOf<String>()
+    val actual = StringBuilder()
+    for (palabra in texto.split(Regex("\\s+"))) {
+        if (palabra.isEmpty()) continue
+        var resto = palabra
+        while (resto.length > max) {
+            if (actual.isNotEmpty()) {
+                out.add(actual.toString()); actual.clear()
+            }
+            out.add(resto.take(max))
+            resto = resto.substring(max)
+        }
+        if (actual.isNotEmpty() && actual.length + 1 + resto.length > max) {
+            out.add(actual.toString()); actual.clear()
+        }
+        if (actual.isNotEmpty()) actual.append(' ')
+        actual.append(resto)
+    }
+    if (actual.isNotEmpty()) out.add(actual.toString())
+    return out.ifEmpty { listOf(texto) }
+}
 
 /**
  * El motor de voz propio de Tux. Pide el texto al motor de voz del sistema, toma el audio en
@@ -48,25 +77,43 @@ class MotorVoz(private val contexto: Context) {
         if (limpio.isEmpty()) return false
         detener()
         trabajo = alcance.launch {
-            val crudo = File(app.cacheDir, "tux_tts_${System.currentTimeMillis()}.wav")
-            var salida = crudo
-            if (sintetizar(limpio, crudo)) {
-                val leido = Wav.leer(crudo)
-                if (leido != null) {
-                    val audio = if (leido.frecuencia != Analisis.SR) {
-                        Wav.remuestrear(leido.muestras, leido.frecuencia, Analisis.SR)
-                    } else {
-                        leido.muestras
+            val temporales = mutableListOf<File>()
+            var empezo = false
+            try {
+                for (trozo in trocearTexto(limpio)) {
+                    val archivo = preparar(trozo, perfil, temporales) ?: continue
+                    if (!empezo) {
+                        empezo = true
+                        withContext(Dispatchers.Main) { alEmpezar() }
                     }
-                    val mio = File(app.cacheDir, "tux_yo_${System.currentTimeMillis()}.wav")
-                    Wav.escribir(mio, Procesador.aplicar(audio, perfil), Analisis.SR)
-                    crudo.delete()
-                    salida = mio
+                    reproducirYEsperar(archivo)
+                    runCatching { archivo.delete() }
                 }
+            } finally {
+                // A new order or stop() cancels this job: never leave WAV files in the cache.
+                temporales.forEach { runCatching { it.delete() } }
             }
-            withContext(Dispatchers.Main) { reproducir(salida, alEmpezar, alTerminar) }
+            if (empezo) withContext(Dispatchers.Main) { alTerminar() }
         }
         return true
+    }
+
+    /** One block of text, processed toward the user's voice. Null if the engine failed. */
+    private fun preparar(trozo: String, perfil: PerfilVoz, temporales: MutableList<File>): File? {
+        val crudo = File(app.cacheDir, "tux_tts_${System.currentTimeMillis()}.wav")
+        temporales.add(crudo)
+        if (!sintetizar(trozo, crudo)) return null
+        val leido = Wav.leer(crudo) ?: return crudo
+        val audio = if (leido.frecuencia != Analisis.SR) {
+            Wav.remuestrear(leido.muestras, leido.frecuencia, Analisis.SR)
+        } else {
+            leido.muestras
+        }
+        val mio = File(app.cacheDir, "tux_yo_${System.currentTimeMillis()}.wav")
+        temporales.add(mio)
+        Wav.escribir(mio, Procesador.aplicar(audio, perfil), Analisis.SR)
+        runCatching { crudo.delete() }
+        return mio
     }
 
     fun detener() {
@@ -135,26 +182,26 @@ class MotorVoz(private val contexto: Context) {
         return termino && archivo.exists() && archivo.length() > 44
     }
 
-    private fun reproducir(archivo: File, alEmpezar: () -> Unit, alTerminar: () -> Unit) {
+    /** Plays one block and waits until it ends, the player fails or the job is cancelled. */
+    private suspend fun reproducirYEsperar(archivo: File) = suspendCancellableCoroutine<Boolean> { cont ->
         val resultado = runCatching {
             val player = MediaPlayer()
             player.setDataSource(archivo.absolutePath)
             player.prepare()
-            player.setOnCompletionListener { terminar(archivo, alTerminar) }
+            player.setOnCompletionListener {
+                runCatching { player.release() }
+                if (reproductor === player) reproductor = null
+                if (cont.isActive) cont.resume(true)
+            }
             player.setOnErrorListener { _, _, _ ->
-                terminar(archivo, alTerminar)
+                runCatching { player.release() }
+                if (reproductor === player) reproductor = null
+                if (cont.isActive) cont.resume(false)
                 true
             }
             reproductor = player
             player.start()
         }
-        if (resultado.isSuccess) alEmpezar() else terminar(archivo, alTerminar)
-    }
-
-    private fun terminar(archivo: File, alTerminar: () -> Unit) {
-        runCatching { reproductor?.release() }
-        reproductor = null
-        runCatching { archivo.delete() }
-        alTerminar()
+        if (resultado.isFailure && cont.isActive) cont.resume(false)
     }
 }

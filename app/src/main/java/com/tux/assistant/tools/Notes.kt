@@ -19,6 +19,6 @@ object Notes {
         val f = file(ctx)
         if (!f.exists()) return "Todavía no guardé nada sobre ti."
         val text = f.readText().trim()
-        return if (text.isEmpty()) "Todavía no guardé nada sobre ti." else text.take(4000)
+        return if (text.isEmpty()) "Todavía no guardé nada sobre ti." else text.take(2000)
     }
 }

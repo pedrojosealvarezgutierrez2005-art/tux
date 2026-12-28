@@ -5,7 +5,7 @@ controla el teléfono por accesibilidad, tiene su propio navegador, terminal y p
 habla y escucha, muestra una cara animada y se puede usar como servidor desde otro dispositivo,
 con vinculación por código.
 
-APK: `dist/tux-0.8.1-release.apk` (firmado, arm64, Android 10 o superior, unos 68 MB).
+APK: `dist/tux-0.8.2-release.apk` (firmado, arm64, Android 10 o superior, unos 68 MB).
 El APK trae **el motor, no la IA**: el modelo se elige dentro de la app (ver abajo).
 
 Última versión: <https://github.com/pedrojosealvarezgutierrez2005-art/tux/releases/latest>
@@ -157,12 +157,15 @@ Lo que destacó: el `Mutex` de `Brain`, la CPU fija para MediaTek, la copia del 
 partes, las rutas canónicas de la terminal, el límite de 220 nodos de accesibilidad y
 Shizuku por reflexión.
 
-Errores conocidos, **sin corregir todavía**:
+Los cuatro fallos están **corregidos en la 0.8.2**:
 
-1. `echo "hola > mundo" > a.txt` escribe mal: toma el `>` de dentro de las comillas.
-2. La voz corta en 1200 caracteres sin avisar.
-3. Una orden de hablar nueva puede dejar un WAV temporal en la caché.
-4. El contexto de 4096 tokens se queda corto si una herramienta devuelve mucho texto.
+1. `echo "hola > mundo" > a.txt` ya escribe `hola > mundo` y no corta en el `>` de las
+   comillas. El comando usa las palabras que ya separa el intérprete.
+2. La voz ya no corta en 1200 caracteres: parte el texto en bloques de 1200 y los lee
+   seguidos, con tu voz o con la del sistema.
+3. Los WAV temporales se borran siempre, aunque llegue otra orden mientras Tux habla.
+4. Las respuestas de las herramientas se cortan a 2000 caracteres (antes 3000-6000), para
+   que el historial quepa en el contexto de 4096.
 
 ## Distribución
 
@@ -174,7 +177,7 @@ GitHub Actions compila el APK en cada push: `.github/workflows/build.yml`.
 
 ## Firmar el APK de release
 
-El APK `dist/tux-0.8.1-release.apk` ya está firmado. La clave está en
+El APK `dist/tux-0.8.2-release.apk` ya está firmado. La clave está en
 `keys/tux-release.jks` y sus datos en `keystore.properties`; los dos quedan fuera del
 repositorio.
 

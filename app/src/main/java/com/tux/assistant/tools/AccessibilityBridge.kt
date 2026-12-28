@@ -32,7 +32,7 @@ object AccessibilityBridge {
         val out = StringBuilder()
         val counter = intArrayOf(0)
         walk(root, out, counter)
-        return if (out.isBlank()) "La pantalla no tiene texto legible." else out.toString().take(4000)
+        return if (out.isBlank()) "La pantalla no tiene texto legible." else out.toString().take(2000)
     }
 
     private fun walk(node: AccessibilityNodeInfo, out: StringBuilder, counter: IntArray) {

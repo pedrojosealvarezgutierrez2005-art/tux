@@ -76,6 +76,7 @@ class Brain(private val ctx: Context) {
                 },
             ) {
                 // Fixed and small: the phone has 4 GB and Android keeps the rest.
+                // Tool results are capped at 2000 characters so the history fits here.
                 contextSize = ContextSize.UpTo(4096)
                 // MediaTek GPUs are not tested with llama.cpp, so stay on the CPU.
                 devicePolicy = DevicePolicy.Only(DeviceKind.Cpu)
