@@ -34,6 +34,11 @@ que es el que mejor cabe en un teléfono de 4 GB y el que mejor usa las herramie
 3. Tux lo copia a su almacenamiento (unos 30 s) y lo carga en la CPU. El original no se toca.
 4. Para cambiar de modelo, elige otro archivo: Tux usa el último que pusiste.
 
+Si el teléfono va justo de RAM, usa el modelo más pequeño que sirve: **Qwen2.5 0.5B Instruct
+Q4_0**, 409 MB. Está en una release aparte del repositorio, junto al APK:
+
+<https://github.com/pedrojosealvarezgutierrez2005-art/tux/releases/tag/modelo-qwen2.5-0.5b>
+
 No hay descargas ocultas: si no eliges archivo, Tux no baja nada de internet.
 
 ## Qué hace hoy
